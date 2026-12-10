@@ -44,7 +44,7 @@ genel ağ_eşli:i64=0;
 genel ayar_ilanı:i64=0;
 işlev ağı_bırak() {
     eğer ağ!=0 { eğer ağ_eşli>0 { dosya_eşlemeyi_bırak(ağ,ağ_eşli); } yoksa { hizalı_bırak(ağ); } }
-    ağ=0; ağ_eşli=0; s8_netv4_hızlı=0; s8_netv4_değer=0; s8_netv5_hızlı=0; s8_netv5_değer=0; s8_att_etkin=0;
+    ağ=0; ağ_türü=0; ağ_eşli=0; s8_netv4_hızlı=0; s8_netv4_değer=0; s8_netv5_hızlı=0; s8_netv5_değer=0; s8_att_etkin=0;
 }
 
 işlev büyük_ayır(n:i64):adres {
@@ -2155,6 +2155,7 @@ işlev s8_netv4_güncelle() {
     s8_netv4_değer=s8_netv4_hızlı && s8_hızlı_etkin && s8_asılı && !s8_gerilim && !s8_asılı2 && !s8_klasik && !s8_klasik2 && !s8_çapa && s8_L1==32 && s8_L2==16 && s8_ph==64 && s8_AX==1024;
     s8_netv5_hızlı=s8_att_etkin && !s8_hata && s8_A==1024 && (s8_RK==128 || s8_RK==256) && s8_rel_bayt==1 && s8_ft_bayt==1 && s8_psqt_sade!=0 && (s8_yığın==8 || s8_yığın==32) && s8_rel_süz==0 && s8_rakip_yalnız==0 && s8_psqt_dar!=0;
     s8_netv5_değer=s8_netv5_hızlı && s8_hızlı_etkin && s8_asılı && !s8_gerilim && !s8_asılı2 && !s8_klasik && !s8_klasik2 && !s8_çapa && s8_L1==32 && s8_L2==16 && s8_AX==1024;
+    ayar_ağı_güncelle();
 }
 işlev ağ_güncelle_yavaş(dst:adres,src:adres,g:İz,a:Arayıcı,tahta:adres,bb:adres) {
     eğer s8_netv5_hızlı && bb!=0 && g.adet!=0 { s8_güncelle_netv5(dst,src,g,a.yenileme,tahta,bb); dön 0; }
@@ -3307,9 +3308,9 @@ işlev düzelt(a:Arayıcı,k:Konum,öz:i64,kat:i64):i64 {
     b8:=k.bit_tahtası[8]; b9:=k.bit_tahtası[9]; b12:=k.bit_tahtası[12];
     hh:=m23+b6*c3+b8*c4+b9*c5+b12*u64(0x94D049BB133111EB); hh=(hh^(hh>>u64(30)))*cm;
     ht1:=b8*c1+b9*c2+k.bit_tahtası[10]*c3+k.bit_tahtası[11]*c4+b12*c5; ht1=(ht1^(ht1>>u64(29)))*cm; ht1^=ht1>>u64(32);
-    t:=320*i64(a.düzeltme[s*16384+i64((hp>>u64(50))&u64(16383))])+
-       176*i64(a.düzeltme_hf[s*16384+i64((hh>>u64(50))&u64(16383))])+
-       160*(i64(a.düzeltme_tp[s*8192+i64(ht0&u64(8191))])+i64(a.düzeltme_tp[16384+s*8192+i64(ht1&u64(8191))]));
+    t:=ay[89]*i64(a.düzeltme[s*16384+i64((hp>>u64(50))&u64(16383))])+
+       ay[90]*i64(a.düzeltme_hf[s*16384+i64((hh>>u64(50))&u64(16383))])+
+       ay[91]*(i64(a.düzeltme_tp[s*8192+i64(ht0&u64(8191))])+i64(a.düzeltme_tp[16384+s*8192+i64(ht1&u64(8191))]));
     eğer kat>=1 {
         h1:=a.önceki[kat];
         eğer h1!=0 {
@@ -3858,7 +3859,10 @@ genel budama:i64=1;
 genel dinamik_marj:i64=0; genel dm_lmr:i64=0; genel dm_cp:i64=0; genel dm_orta:i64=0; genel dm_eğim:i64=0; genel dm_alt:i64=40; genel dm_üst:i64=112;
 işlev buda(b:i64):i64 { dön budama && (BUDAMA_TÜM&b)!=0; }
 
-genel ay:i64[96]={73,54,14,300,250,3,3,200,200,50,64,150,190,350,1024,1850,1024,512,128,0,3,1904,87,105,12,150,75,200,200,12,134,1500,60,50,180,1024,1024,1024,512,14,5,6,0,0,0,0,50,2,60,0,16,75,40,300,25,65,80,40,150,125,180,120,100,0,200,100,512,256,3,3,4,0,0,0,20,0,0,0,0,0,0,700000,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+tablo ay_netv4:i64[96]={73,54,14,300,250,3,3,200,200,50,64,150,190,350,1024,1850,1024,512,128,0,3,1904,87,105,12,150,75,200,200,12,134,1500,60,50,180,1024,1024,1024,512,14,5,6,0,0,0,0,50,2,60,0,16,75,40,300,25,65,80,40,150,125,180,120,100,0,200,100,512,256,3,3,4,0,0,0,20,0,0,0,0,0,0,700000,900,1024,3400,2880,144,42,78,320,176,160,380,0,0,0};
+tablo ay_netv5:i64[96]={73,54,14,300,250,3,3,196,212,50,66,157,186,350,1024,1850,1024,512,128,0,3,2038,87,103,12,145,75,200,200,12,134,1500,60,53,184,1039,1024,1074,512,14,5,6,0,0,0,0,50,2,60,0,16,75,40,300,25,66,80,40,150,125,195,120,100,0,203,100,512,256,3,3,4,0,0,0,20,0,0,0,0,0,0,700000,869,939,3344,2841,122,45,78,338,171,163,382,0,0,0};
+genel ay:i64[96]={73,54,14,300,250,3,3,196,212,50,66,157,186,350,1024,1850,1024,512,128,0,3,2038,87,103,12,145,75,200,200,12,134,1500,60,53,184,1039,1024,1074,512,14,5,6,0,0,0,0,50,2,60,0,16,75,40,300,25,66,80,40,150,125,195,120,100,0,203,100,512,256,3,3,4,0,0,0,20,0,0,0,0,0,0,700000,869,939,3344,2841,122,45,78,338,171,163,382,0,0,0};
+genel ay_özel:u8[96];
 tablo ln_tablosu:i64[64]={0,0,177,281,355,412,459,498,532,562,589,614,636,657,676,693,710,725,740,754,767,779,791,803,814,824,834,844,853,862,871,879,887,895,903,910,917,924,931,938,944,951,957,963,969,975,980,986,991,996,1001,1007,1012,1016,1021,1026,1030,1035,1039,1044,1048,1052,1057,1061};
 
 genel lmr_tablo:i32[8192];
@@ -3878,6 +3882,12 @@ işlev ayar_tablolarını_kur() {
         lmp_tablo[d]=i32(seç(ay[64]!=0,(ay[20]+d*d)*100/ay[64],SONSUZ));
         lmp_tablo[256+d]=i32((ay[20]+d*d)*100/100);
     }
+}
+işlev ayar_ağı_güncelle() {
+    netv5_etkin:=ağ==0 || (ağ_türü==2 && s8_ft_bayt==1 && s8_psqt_sade!=0);
+    taban:=seç(netv5_etkin,adres(ay_netv5),adres(ay_netv4));
+    yinele(i:=0;i<96;i+=1) { eğer ay_özel[i]==u8(0) { ay[i]=i64_oku(taban,i); } }
+    ayar_tablolarını_kur();
 }
 işlev rakip_tehdit_maskesi(k:Konum):u64 {
     o:=1-k.sıra; d:=dolu(k); P:=k.bit_tahtası[o*6+1]; A:=u64(0x0101010101010101); H:=u64(0x8080808080808080);
@@ -5045,13 +5055,13 @@ işlev ara(a:Arayıcı,derinlik:i64,alfa:i64,beta:i64,kat:i64,kesen:i64):i64 {
     tt_alış:=öneri!=0 && (alınan_taş(k,öneri)!=0 || hamle_türü(öneri)>=4);
     eğer !pv && !tehdit && hariç==0 && budama {
 
-        eğer tahmin<alfa-380*derinlik*güven/64 && alfa > -29000 && alfa<24000 && mat_sınırı==0 {
+        eğer tahmin<alfa-ay[92]*derinlik*güven/64 && alfa > -29000 && alfa<24000 && mat_sınırı==0 {
             puan:=sessiz_ara(a,alfa,beta,kat);
             eğer atomik_oku(&dur) { dön 0; }
             eğer puan<=alfa { a.budadı[6]+=1; dön puan; }
             a.uzunluk[kat]=0;
         }
-        rfp_çarpan:=enaz(78,42+4*derinlik)-seç(!eş,16,0);
+        rfp_çarpan:=enaz(ay[88],ay[87]+4*derinlik)-seç(!eş,16,0);
         rfp_marj:=(ençok(22,rfp_çarpan*derinlik-seç(gelişen,rfp_çarpan,0))+düz_fark/4)*güven/64;
         eğer !tt_pv && derinlik<=ay[2] && (!eş || öneri==0 || tt_alış || derinlik<=6) && tahmin-rfp_marj>=beta && tahmin<29000 && beta > -29000 {
             eğer !kat_şahsız_yasal_var(a,k,kat) { dön 0; }
@@ -5181,7 +5191,7 @@ işlev ara(a:Arayıcı,derinlik:i64,alfa:i64,beta:i64,kat:i64,kesen:i64):i64 {
         sayılan+=1; a.deneme_no[kat]=i32(sayılan);
 
         r_taban:=i64(lmr_tablo[seç(sessiz,4096,0)+enaz(63,derinlik)*64+enaz(63,sayılan)]);
-        r_buda:=r_taban+seç(!gelişen,r_taban*3/8+640,0)+960+seç(tt_pv,768,0)-geçmiş*144/1024;
+        r_buda:=r_taban+seç(!gelişen,r_taban*3/8+640,0)+960+seç(tt_pv,768,0)-geçmiş*ay[86]/1024;
         f_d:=derinlik-1-r_buda/1024;
         lmr_d:=ençok(0,f_d);
         son_taş:=alfa<0 && (dost_np&~bit(kh))==u64(0);
@@ -5223,14 +5233,14 @@ işlev ara(a:Arayıcı,derinlik:i64,alfa:i64,beta:i64,kat:i64,kesen:i64):i64 {
             şah_bilindi=1;
         }
 
-        r:=r_taban+900; eğer !gelişen { r+=1024; }
-        eğer kesen { r+=3400+seç(öneri==0,896,0); }
-        eğer tt_pv { r-=2880+seç(pv,960,0)+seç(eş && tt_derinlik>=derinlik,768,0)+seç(eş && tt_puan>alfa,640,0); }
+        r:=r_taban+ay[82]; eğer !gelişen { r+=ay[83]; }
+        eğer kesen { r+=ay[84]+seç(öneri==0,896,0); }
+        eğer tt_pv { r-=ay[85]+seç(pv,960,0)+seç(eş && tt_derinlik>=derinlik,768,0)+seç(eş && tt_puan>alfa,640,0); }
         eğer a.kesme[kat+1]>1 { r+=384+seç(a.kesme[kat+1]>2,896,0)+seç(!pv && !kesen,896,0); }
         yoksa eğer h==öneri { r-=1920; }
         r-=(güven-64)*dm_lmr;
         eğer tt_alış && sessiz { r+=ay[35]; }
-        r-=sayılan*56+enaz(320,düz_fark*2)+geçmiş*144/1024;
+        r-=sayılan*56+enaz(320,düz_fark*2)+geçmiş*ay[86]/1024;
         eğer sessiz && !tehdit && mutlak(alfa)<24000 { r+=enaz(192,ençok(-128,(alfa-tahmin)*5/2)); }
         eğer !pv && !kesen { r+=r/(derinlik+1); }
         yeni_d:=derinlik-1+seç(h==öneri,uzat,0); puan:=0;
@@ -6871,7 +6881,9 @@ işlev ana():i64 {
                 yoksa eğer metin_eşit(ad,"IliskiDA") { tr_da=metin_eşit(v,"true"); s8_netv4_güncelle(); eğer ağ!=0 && ağ_türü==2 { s8_tazele(oyun); } }
             } yoksa eğer metin_eşit(ad,"Threads") && n==5 && sayı>=1 && sayı<=AZAMİ_İŞÇİ { aramayı_durdur(); işçi_sayısı=sayı; }
             yoksa eğer n==5 && bayt_oku(ad,0)==80 && bayt_oku(ad,1)>=48 && bayt_oku(ad,1)<=57 && tamsayı(adres_ekle(ad,1))>=0 && tamsayı(adres_ekle(ad,1))<96 {
-                ay[tamsayı(adres_ekle(ad,1))]=seç(bayt_oku(v,0)==45,-tamsayı(adres_ekle(v,1)),sayı);
+                pi:=tamsayı(adres_ekle(ad,1));
+                ay[pi]=seç(bayt_oku(v,0)==45,-tamsayı(adres_ekle(v,1)),sayı);
+                ay_özel[pi]=u8(1);
                 ayar_tablolarını_kur();
             }
             yoksa eğer metin_eşit(ad,"SharedNet") && n==5 {
