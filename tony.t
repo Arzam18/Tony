@@ -7093,8 +7093,11 @@ işlev sessiz_ara(a: Arayıcı, alfa: i64, beta: i64, kat: i64): i64 {
         eğer eniyi > -29000 && budama {
             eğer tehdit {
                 eğer av == 0 && ht < 4 {
-                    a.budadı[0] += 1;
-                    sürdür;
+                    eğer sayı >= 1 {
+                        a.budadı[0] += 1;
+                        sürdür;
+                    }
+                    sayı += 1;
                 }
             } yoksa {
                 sayı += 1;
