@@ -1,6 +1,6 @@
 # Tony
 
-UCI chess engine in T. The compiler is `t.lua`. It emits native code for macOS and Linux (arm64, x86_64) and Windows (x86_64).
+UCI chess engine in T. The compiler is `t.lua`. It emits native code for macOS and Linux (arm64, x86_64), Windows (x86_64), and Android Bionic (arm64).
 
 The engine is `tony.t`: bitboards, Chess960, PVS, quiescence, transposition table, Lazy SMP, Syzygy, Polyglot, NNUE.
 
@@ -28,7 +28,15 @@ Lua 5.4 or newer. Download [`netv5.tnns`](https://github.com/cturan/Tony/release
 lua t.lua tony.t --arch macos --cpu arm64 --instruction neon --gom netv5.tnns --pgo pgo.uci --output tony
 lua t.lua tony.t --arch linux --cpu x86_64 --instruction avx2 --gom netv5.tnns --pgo pgo.uci --output tony
 lua t.lua tony.t --arch windows --cpu x86_64 --instruction avx2 --gom netv5.tnns --pgo pgo.uci --output tony.exe
+lua t.lua tony.t --arch android --cpu arm64 --instruction neon --gom netv5.tnns --output tony-android-arm64
 ```
+
+For the Android Bionic build, `--instruction neon` selects the ARMv8-A baseline;
+Tony's runtime feature detection can select its optional DotProd and i8mm kernels
+on supporting devices. See [ANDROID-BIONIC.md](ANDROID-BIONIC.md) for the
+Android workflow and ELF validation details. The Android cross-target command
+intentionally omits `--pgo`, because the current PGO pass executes the generated
+binary on the build host.
 
 `--instruction` sets the instruction set. x86_64: `sse2`, `avx`, `avx2`, `avx512`, `avx512bw` (or `auto` for runtime dispatch). arm64: `neon`, `scalar`.
 

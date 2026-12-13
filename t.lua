@@ -7795,7 +7795,7 @@ local function fail(s)
   error(s:match(':%d+: ') and s or (at[1]..':'..at[2]..': '..s),0)
 end
 if path=='--help' or path=='-h' then
-  print('T 0.8: lua derleyici/t.lua kaynak.t --arch macos|windows|linux --cpu arm64|x86_64 --instruction auto|scalar|neon|sse2|avx|avx2|avx512|avx512bw --arka yeni|eski --avx512 evet|hayır --avx-vnni evet|hayır --opt 0|2 --gom dosya --pgo girdi --output dosya')
+  print('T 0.8: lua t.lua kaynak.t --arch macos|windows|linux|android --cpu arm64|x86_64 --instruction auto|scalar|neon|sse2|avx|avx2|avx512|avx512bw --arka yeni|eski --avx512 evet|hayır --avx-vnni evet|hayır --opt 0|2 --gom dosya --pgo girdi --output dosya')
   return
 end
 local optimization=2;local symbol_map;local arka='yeni';local dokum;local yb_inline=28
@@ -7846,10 +7846,10 @@ else
   if #arg>3 then fail('fazla konumsal argüman') end
   target=arg[2] or target;output=arg[3]
 end
-if platform~='macos' and platform~='windows' and platform~='linux' then fail('--arch macos, windows veya linux olmalı') end
+if platform~='macos' and platform~='windows' and platform~='linux' and platform~='android' then fail('--arch macos, windows, linux veya android olmalı') end
 if target~='arm64' and target~='x86_64' then fail('--cpu arm64 veya x86_64 olmalı') end
 local windows=platform=='windows'
-local linux=platform=='linux'
+local linux=platform=='linux' or platform=='android'
 if emit~='obj' and emit~='exe' then fail('--emit obj veya exe olmalı') end
 if windows and not modern then emit='exe' end
 if (windows or linux) and emit~='exe' then fail('Windows/Linux çıktısı doğrudan çalıştırılabilir; --emit exe kullanın') end
@@ -7931,7 +7931,7 @@ if not levels[instruction] then fail('bilinmeyen komut kümesi: '..instruction) 
 if (target=='arm64' and instruction~='neon' and instruction~='scalar') or
    (target=='x86_64' and instruction=='neon') then fail('CPU ve komut kümesi uyuşmuyor') end
 output=output or (windows and 'program.exe' or (emit=='exe' and 'program' or 'program.o'))
-if not path then fail('kullanım: lua derleyici/t.lua kaynak.t --arch macos|windows|linux --cpu arm64|x86_64 --instruction neon|sse|avx|avx2|avx512 --output çıktı') end
+if not path then fail('kullanım: lua t.lua kaynak.t --arch macos|windows|linux|android --cpu arm64|x86_64 --instruction neon|scalar|sse|avx|avx2|avx512 --output çıktı') end
 local f=assert(io.open(path,'rb')); local source=f:read('a'); f:close()
 
 local runtime_common=[[
@@ -8982,7 +8982,7 @@ else
   builtin('__t_posix_memalign',{'adres','i64','i64'},'i64','posix_memalign',nil,'int')
   builtin('__t_clock_gettime',{'i64','adres'},'i64','clock_gettime',nil,'int')
   builtin('__t_nanosleep',{'adres','adres'},'i64','nanosleep',nil,'int')
-  builtin('__t_errno',{},'adres',linux and '__errno_location' or '__error')
+  builtin('__t_errno',{},'adres',platform=='android' and '__errno' or (linux and '__errno_location' or '__error'))
   if linux then builtin('__t_get_nprocs',{},'i64','get_nprocs',nil,'int')
   else builtin('__t_sysctlbyname',{'adres','adres','adres','adres','i64'},'i64','sysctlbyname',nil,'int') end
 end
@@ -9018,7 +9018,9 @@ else
     builtin('__t_syscall',{'i64','adres','i64','i64','adres','i64','i64'},'i64','syscall')
   end
 end
-if linux then builtin('__t_libc_start',{},'i64','__libc_start_main');if target=='arm64' then builtin('__t_getauxval',{'u64'},'u64','getauxval') end end
+if platform=='android' then builtin('__t_libc_init',{'adres','adres','adres','adres'},'i64','__libc_init')
+elseif linux then builtin('__t_libc_start',{},'i64','__libc_start_main') end
+if linux and target=='arm64' then builtin('__t_getauxval',{'u64'},'u64','getauxval') end
 local primitives={
  ['seyrek_karma_indis_u8_i8_i32']={{'adres','adres','adres','adres','i64','i64','adres','i64'},'i64'},
  ['seyrek_çift_indis_u8_i16_i32']={{'adres','adres','adres','adres','i64','i64','adres','i64'},'i64'},
@@ -9828,6 +9830,12 @@ end
 local function address(l)
   if arm then global_relocations[#global_relocations+1]={#code,{text_label=l}};u32(0x90000000);u32(0x91000000)
   else hex('48 8d 05');patches[#patches+1]={#code,l,'rel32'};u32(0) end
+end
+Y.address_register=function(l,reg)
+  if not arm then fail('adres_register yalnız ARM64 için') end
+  global_relocations[#global_relocations+1]={#code,{text_label=l}}
+  u32(0x90000000 | reg)
+  u32(0x91000000 | (reg<<5) | reg)
 end
 local function normalize(t,reg)
   local n=numeric[t or 'i64'];if not n or n.float or n[1]==64 then return end
@@ -12611,16 +12619,32 @@ end
 local process_entry
 if linux then
   process_entry=#code
-  if arm then
+  if platform=='android' then
+    -- Android Bionic CRT startup: _start(raw_stack, NULL, main, structors).
+    -- Bionic parses argc/argv/envp from the raw kernel stack in __libc_init.
+    Y.android_structors_label=label()
+    u32(0x910003e0) -- mov x0, sp
+    u32(0xaa1f03e1) -- mov x1, xzr (unused on Bionic)
+    Y.address_register(entries[main_entry],2)
+    Y.address_register(Y.android_structors_label,3)
+    external(builtins.__t_libc_init[1])
+    u32(0xd4200000) -- unreachable if __libc_init behaves as specified
+    if #code%8~=0 then u32(0xd503201f) end
+    mark(Y.android_structors_label)
+    -- structors_array_t: preinit, init, fini, legacy ctors (none in Tony).
+    for _=1,4 do u32(0) end
+  elseif arm then
     u32(0xd280001d);u32(0xd280001e);u32(0xaa0003e5)
     u32(0xf94003e1);u32(0x910023e2);u32(0x910003e6)
     address(entries[main_entry]);u32(0xd2800003);u32(0xd2800004)
+    external(builtins.__t_libc_start[1])
+    u32(0xd4200000)
   else
     hex('31 ed 49 89 d1 5e 48 89 e2 48 83 e4 f0 50 54 45 31 c0 31 c9')
     address(entries[main_entry]);hex('48 89 c7')
+    external(builtins.__t_libc_start[1])
+    hex('0f 0b')
   end
-  external(builtins.__t_libc_start[1])
-  if arm then u32(0xd4200000) else hex('0f 0b') end
 end
 for _,d in ipairs(data) do mark(d[1]);bytes(d[2]) end
 
@@ -12846,7 +12870,7 @@ if linux then
   local function align(n,a) return (n+a-1)//a*a end
   local function p16(n) return string.pack('<I2',n) end
   local page=arm and 65536 or 4096
-  local interpreter=arm and '/lib/ld-linux-aarch64.so.1' or '/lib64/ld-linux-x86-64.so.2'
+  local interpreter=platform=='android' and '/system/bin/linker64' or (arm and '/lib/ld-linux-aarch64.so.1' or '/lib64/ld-linux-x86-64.so.2')
   local phnum=8;local meta=string.rep('\0',64+phnum*56)
   local function append(s,a)
     meta=meta..string.rep('\0',align(#meta,a or 1)-#meta)
@@ -12854,7 +12878,7 @@ if linux then
   end
   local interp_at=append(interpreter..'\0')
   local needs_math=false;for _,n in ipairs(externs) do if math_symbols[n] then needs_math=true end end
-  local strings='\0libc.so.6\0';local math_string=#strings;if needs_math then strings=strings..'libm.so.6\0' end;local symbols={string.rep('\0',24)}
+  local strings='\0'..(platform=='android' and 'libc.so' or 'libc.so.6')..'\0';local math_string=#strings;if needs_math then strings=strings..(platform=='android' and 'libm.so' or 'libm.so.6')..'\0' end;local symbols={string.rep('\0',24)}
   for _,n in ipairs(externs) do
     symbols[#symbols+1]=p32(#strings)..string.char(0x12,0)..p16(0)..p64(0)..p64(0)
     strings=strings..n..'\0'
@@ -12905,7 +12929,7 @@ if linux then
     local quoted="'"..output:gsub("'", "'\\''").."'"
     if not os.execute('chmod +x '..quoted) then fail('ELF çalıştırma izni ayarlanamadı') end
   end
-  print(string.format('%s: Linux ELF64 PIE %s / %s, %d bayt makine kodu',output,target,instruction,#machine))
+  print(string.format('%s: %s ELF64 PIE %s / %s, %d bayt makine kodu',output,platform=='android' and 'Android Bionic' or 'Linux',target,instruction,#machine))
   return
 end
 if windows then
