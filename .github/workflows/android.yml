@@ -1,0 +1,91 @@
+name: Build Tony Android ARM64
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 't.lua'
+      - 'tony.t'
+      - 'build-android.sh'
+      - '.github/workflows/build-android.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tony-android-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Android Bionic ARM64 (NEON + runtime DotProd/i8mm)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Lua and validation tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 python3 file
+
+      - name: Install Android NDK r27c inspection tools
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+          packages: 'platform-tools ndk;27.2.12479018'
+
+      - name: Configure NDK LLVM tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_SDK_ROOT/ndk/27.2.12479018"
+          LLVM_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$LLVM_BIN/llvm-objdump"
+          echo "ANDROID_NDK_HOME=$NDK" >> "$GITHUB_ENV"
+          echo "LLVM_BIN=$LLVM_BIN" >> "$GITHUB_ENV"
+
+      - name: Download and validate official Tony 2.1 NNUE
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --location \
+            --retry 6 --retry-all-errors --retry-delay 4 \
+            --connect-timeout 30 --max-time 1800 \
+            'https://github.com/cturan/Tony/releases/download/2.1/netv5.tnns' \
+            --output netv5.tnns
+          python3 - <<'PY'
+          import os
+          path = 'netv5.tnns'
+          expected_size = 175_727_808
+          with open(path, 'rb') as f:
+              magic = f.read(8)
+          actual = os.path.getsize(path)
+          if actual != expected_size:
+              raise SystemExit(f'NNUE size mismatch: expected {expected_size}, got {actual}')
+          if magic != b'TYKTNNS8':
+              raise SystemExit(f'Invalid NNUE marker: {magic!r}')
+          print(f'NNUE verified: {actual} bytes, marker {magic.decode()}')
+          PY
+
+      - name: Generate and verify Android Bionic ARM64 executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n build-android.sh
+          bash build-android.sh
+
+      - name: Upload Android ARM64 engine
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tony-2.1-Android-Bionic-ARM64-NEON
+          path: |
+            dist/tony-2.1-android-arm64
+            dist/tony-2.1-android-arm64.BUILD-INFO.txt
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
