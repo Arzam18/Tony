@@ -5565,7 +5565,7 @@ işlev buda(b: i64): i64 {
     dön budama && (BUDAMA_TÜM & b) != 0;
 }
 genel ay: i64[96] = {
-    73, 54, 14, 300, 250, 3, 3, 196, 212, 50, 66, 157, 186, 350, 1024, 1850,
+    73, 54, 14, 300, 250, 3, 4, 196, 212, 50, 66, 157, 186, 350, 1024, 1850,
     1024, 512, 128, 0, 3, 2038, 87, 103, 12, 145, 75, 200, 200, 12, 134, 1500,
     60, 53, 184, 1039, 1024, 1074, 512, 14, 5, 6, 0, 0, 0, 0, 50, 2,
     60, 0, 16, 75, 40, 300, 25, 66, 80, 40, 150, 125, 195, 120, 100, 0,
@@ -7484,7 +7484,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     a.kat_ttpv[kat] = u8(tt_pv);
     tt_derinlik := seç(eş, i64(q.derinlik), -1);
     tt_gerek := derinlik + seç(budama && q.sınır != 1 && tt_puan > beta, 1, 0);
-    eğer !pv && hariç == 0 && !beraber && eş && tt_derinlik >= tt_gerek && (!budama || derinlik > 4 || kesen == (tt_puan >= beta)) && k.elli < 90 {
+    eğer !pv && hariç == 0 && !beraber && kat >= a.boş_alt_kat && eş && tt_derinlik >= tt_gerek && (!budama || derinlik > 4 || kesen == (tt_puan >= beta)) && k.elli < 90 {
         eğer q.sınır == 1 || (q.sınır == 2 && tt_puan >= beta) || (q.sınır == 3 && tt_puan <= alfa) {
             eğer !budama || (tt_puan < beta && (derinlik < 7 || öneri == 0 || mutlak(tt_puan) >= 24000)) {
                 dön tt_puan;
@@ -7582,8 +7582,8 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             a.budadı[1] += 1;
             dön (tahmin + beta) / 2;
         }
-        nmp_alt := beta + seç(kesen, ençok(0, 115 - 14 * derinlik - seç(gelişen, 35, 0)), 200 - 12 * derinlik);
-        eğer a.önceki[kat] != 0 && öz >= beta && tahmin >= nmp_alt && kat >= a.boş_alt_kat && zz_yok && beta > -29000 && tahmin < 29000 {
+        nmp_alt := beta + seç(kesen, ençok(0, 115 - 14 * derinlik - seç(gelişen, 35, 0)), ençok(0, 200 - 12 * derinlik));
+        eğer !tt_pv && a.önceki[kat] != 0 && öz >= beta && tahmin >= nmp_alt && kat >= a.boş_alt_kat && zz_yok && beta > -29000 && tahmin < 29000 {
             eski_ep := k.geçer;
             eski_anahtar := k.anahtar;
             eski_yol := k.yol;
@@ -7604,7 +7604,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             nmp_fark := tahmin - beta;
             b7 := ay[7];
             nmp_ek := seç(b7 > 0, (nmp_fark >= b7) + (nmp_fark >= 2 * b7) + (nmp_fark >= 3 * b7), enaz(3, ençok(0, nmp_fark / b7)));
-            azalt := 6 + nmp_d + nmp_ek + seç(gelişen, 1, 0);
+            azalt := 4 + nmp_d + nmp_ek;
             a.önceki[kat + 1] = 0;
             a.taş_izi[kat + 1] = 0;
             a.önceki_av[kat + 1] = 0;

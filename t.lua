@@ -2928,7 +2928,8 @@ function A.yeni(f,E,H)
   end
 
   function M.phi_tasi(b,s)
-    local cift,dok_yaz,ts_yaz={},{},{}
+    local isler,ts_yaz={},{}
+    local yuva_hedef,yuva_kaynak={},{}
     for _,id in ipairs(s.k) do
       local t=f.d[id]
       if t.op~='phi' then break end
@@ -2937,30 +2938,110 @@ function A.yeni(f,E,H)
       if kaynak then
         local hd=f.kayit[id]
         local sv=M.sabit_mi(kaynak)
+        local kr=f.kayit[kaynak]
+        local krm=(not kr and sv==nil and f.d[kaynak] and f.d[kaynak].remat) and f.d[kaynak] or nil
+        local kd=(not kr and sv==nil and not krm) and f.dokum[kaynak] or nil
         if hd then
-          if sv then cift[#cift+1]={hd,nil,sv}
-          elseif f.kayit[kaynak] then cift[#cift+1]={hd,f.kayit[kaynak]}
-          elseif f.d[kaynak].remat then cift[#cift+1]={hd,nil,nil,nil,f.d[kaynak]}
-          else cift[#cift+1]={hd,nil,nil,M.yuva_ofset(f.dokum[kaynak])} end
           if kaynak~=id and f.tanimda_sakla and f.tanimda_sakla[id] then
             ts_yaz[#ts_yaz+1]={hd,f.tanimda_sakla[id]}
           end
+          local ks=kd~=nil and M.yuva_ofset(kd) or nil
+          if sv~=nil or krm or ks~=nil or kr~=hd then
+            if ks~=nil then yuva_kaynak[ks]=true end
+            local sk=kr and ('r'..kr) or (krm and krm.remat_reg and ('r'..krm.remat_reg)) or (ks~=nil and ('s'..ks)) or nil
+            isler[#isler+1]={dk='r'..hd,dr=hd,sk=sk,sr=kr,ss=ks,sv=sv,rm=krm}
+          end
         elseif f.dokum[id] then
-          if not f.kayit[kaynak] and f.dokum[kaynak]==f.dokum[id] then
-
-          elseif sv==0 then
-            dok_yaz[#dok_yaz+1]={31,f.dokum[id]}
-          elseif f.kayit[kaynak] then
-            dok_yaz[#dok_yaz+1]={f.kayit[kaynak],f.dokum[id]}
-          else
-            local r=M.oku(kaynak,1)
-            M.yuva_sakla(r,M.yuva_ofset(f.dokum[id]))
+          local ds=M.yuva_ofset(f.dokum[id])
+          local ks=kd~=nil and M.yuva_ofset(kd) or nil
+          if ks~=ds or kr or sv~=nil or krm then
+            yuva_hedef[ds]=true
+            if ks~=nil then yuva_kaynak[ks]=true end
+            local sk=kr and ('r'..kr) or (krm and krm.remat_reg and ('r'..krm.remat_reg)) or (ks~=nil and ('s'..ks)) or nil
+            isler[#isler+1]={dk='s'..ds,ds=ds,dd=f.dokum[id],sk=sk,sr=kr,ss=ks,sv=sv,rm=krm}
           end
         end
       end
     end
-    if #dok_yaz>0 then M.yuva_sakla_toplu(dok_yaz) end
-    M.paralel(cift)
+    local yuva_cakis=false
+    for ds in pairs(yuva_hedef) do if yuva_kaynak[ds] then yuva_cakis=true; break end end
+    if not yuva_cakis then
+      local cift,dok_yaz={},{}
+      for _,c in ipairs(isler) do
+        if c.dr then
+          if c.sv~=nil then cift[#cift+1]={c.dr,nil,c.sv}
+          elseif c.sr then cift[#cift+1]={c.dr,c.sr}
+          elseif c.rm then cift[#cift+1]={c.dr,nil,nil,nil,c.rm}
+          elseif c.ss~=nil then cift[#cift+1]={c.dr,nil,nil,c.ss}
+          else cift[#cift+1]={c.dr,nil,0} end
+        else
+          if c.sv==0 then dok_yaz[#dok_yaz+1]={31,c.dd}
+          elseif c.sr then dok_yaz[#dok_yaz+1]={c.sr,c.dd}
+          else
+            local k=H.kazi[1]
+            if c.sv~=nil then E.immediate(c.sv,k)
+            elseif c.rm then M.remat_uret(c.rm,k)
+            elseif c.ss~=nil then M.yuva_yukle(k,c.ss)
+            else E.immediate(0,k) end
+            M.yuva_sakla(k,c.ds)
+          end
+        end
+      end
+      if #dok_yaz>0 then M.yuva_sakla_toplu(dok_yaz) end
+      M.paralel(cift)
+    else
+
+      local k_sakla,k_gec=H.kazi[1],H.kazi[2]
+      local function uret(c)
+        if c.dr then
+          if c.sv~=nil then E.immediate(c.sv,c.dr)
+          elseif c.rm then M.remat_uret(c.rm,c.dr)
+          elseif c.ss~=nil then M.yuva_yukle(c.dr,c.ss)
+          elseif c.sr then M.tasi(c.dr,c.sr)
+          else E.immediate(0,c.dr) end
+        else
+          if c.sv==0 then M.yuva_sakla(31,c.ds)
+          elseif c.sr then M.yuva_sakla(c.sr,c.ds)
+          else
+            if c.sv~=nil then E.immediate(c.sv,k_gec)
+            elseif c.rm then M.remat_uret(c.rm,k_gec)
+            elseif c.ss~=nil then M.yuva_yukle(k_gec,c.ss)
+            else E.immediate(0,k_gec) end
+            M.yuva_sakla(k_gec,c.ds)
+          end
+        end
+      end
+      while #isler>0 do
+        local ilerledi=false
+        for i,c in ipairs(isler) do
+          local engel=false
+          for j,o in ipairs(isler) do
+            if i~=j and o.sk==c.dk then engel=true; break end
+          end
+          if not engel then
+            uret(c); table.remove(isler,i); ilerledi=true; break
+          end
+        end
+        if not ilerledi then
+          local c=isler[1]
+          for _,o in ipairs(isler) do if o.sk then c=o; break end end
+          local sk=c.sk
+          if c.ss~=nil then M.yuva_yukle(k_sakla,c.ss)
+          else M.tasi(k_sakla,c.sr or c.rm.remat_reg) end
+          M.son_yuk=nil; M.kazi_ofset[k_sakla]=nil
+          for _,o in ipairs(isler) do
+            if o.sk==sk then
+              if o.rm then
+                local nt={}; for kk,vv in pairs(o.rm) do nt[kk]=vv end
+                nt.remat_reg=k_sakla; o.rm=nt; o.sk='r'..k_sakla
+              else
+                o.sr=k_sakla; o.ss=nil; o.sk='r'..k_sakla
+              end
+            end
+          end
+        end
+      end
+    end
     if #ts_yaz>0 then M.yuva_sakla_toplu(ts_yaz) end
   end
 
@@ -5969,7 +6050,8 @@ function X.yeni(f,E,H)
   end
 
   function M.phi_tasi(b,s)
-    local cift,ts_yaz={},{}
+    local isler,ts_yaz={},{}
+    local yuva_hedef,yuva_kaynak={},{}
     for _,id in ipairs(s.k) do
       local t=f.d[id]
       if t.op~='phi' then break end
@@ -5978,31 +6060,120 @@ function X.yeni(f,E,H)
       if kaynak then
         local hd=f.kayit[id]
         local sv=M.sabit_mi(kaynak)
+        local kr=f.kayit[kaynak]
+        local krm=(not kr and sv==nil and f.d[kaynak] and f.d[kaynak].remat) and f.d[kaynak] or nil
+        local kd=(not kr and sv==nil and not krm) and f.dokum[kaynak] or nil
         if hd then
-          if sv then cift[#cift+1]={hd,nil,sv}
-          elseif f.kayit[kaynak] then cift[#cift+1]={hd,f.kayit[kaynak]}
-          elseif f.d[kaynak].remat then cift[#cift+1]={hd,nil,nil,nil,f.d[kaynak]}
-          else cift[#cift+1]={hd,nil,nil,M.yuva_ofset(f.dokum[kaynak])} end
           if kaynak~=id and f.tanimda_sakla and f.tanimda_sakla[id] then
             ts_yaz[#ts_yaz+1]={hd,f.tanimda_sakla[id]}
           end
+          local ks=kd~=nil and M.yuva_ofset(kd) or nil
+          if sv~=nil or krm or ks~=nil or kr~=hd then
+            if ks~=nil then yuva_kaynak[ks]=true end
+            local sk=kr and ('r'..kr) or (krm and krm.remat_reg and ('r'..krm.remat_reg)) or (ks~=nil and ('s'..ks)) or nil
+            isler[#isler+1]={dk='r'..hd,dr=hd,sk=sk,sr=kr,ss=ks,sv=sv,rm=krm}
+          end
         elseif f.dokum[id] then
-          if not f.kayit[kaynak] and f.dokum[kaynak]==f.dokum[id] then
-
-          elseif sv and sv>=-2147483648 and sv<=2147483647 then
-            local oa=M.yuva_ofset(f.dokum[id])
-            kazi_kontrol()
-            for _,k in ipairs(H.kazi) do if M.kazi_ofset[k]==oa then M.kazi_ofset[k]=nil end end
-            if M.kayitli_yuva then M.kayitli_yuva[oa]=nil end
-            M.mr(true,0xc7,0,TB,nil,1,oa); i32(sv)
-            M.kazi_konum=E.kod_boy()
-          else
-            M.yuva_sakla(M.oku(kaynak,1),M.yuva_ofset(f.dokum[id]))
+          local ds=M.yuva_ofset(f.dokum[id])
+          local ks=kd~=nil and M.yuva_ofset(kd) or nil
+          if ks~=ds or kr or sv~=nil or krm then
+            yuva_hedef[ds]=true
+            if ks~=nil then yuva_kaynak[ks]=true end
+            local sk=kr and ('r'..kr) or (krm and krm.remat_reg and ('r'..krm.remat_reg)) or (ks~=nil and ('s'..ks)) or nil
+            isler[#isler+1]={dk='s'..ds,ds=ds,sk=sk,sr=kr,ss=ks,sv=sv,rm=krm}
           end
         end
       end
     end
-    M.paralel(cift)
+    local function yuva_imm32(oa,sv)
+      kazi_kontrol()
+      for _,k in ipairs(H.kazi) do if M.kazi_ofset[k]==oa then M.kazi_ofset[k]=nil end end
+      if M.kayitli_yuva then M.kayitli_yuva[oa]=nil end
+      M.mr(true,0xc7,0,TB,nil,1,oa); i32(sv)
+      M.kazi_konum=E.kod_boy()
+    end
+    local yuva_cakis=false
+    for ds in pairs(yuva_hedef) do if yuva_kaynak[ds] then yuva_cakis=true; break end end
+    if not yuva_cakis then
+      local cift={}
+      for _,c in ipairs(isler) do
+        if c.dr then
+          if c.sv~=nil then cift[#cift+1]={c.dr,nil,c.sv}
+          elseif c.sr then cift[#cift+1]={c.dr,c.sr}
+          elseif c.rm then cift[#cift+1]={c.dr,nil,nil,nil,c.rm}
+          elseif c.ss~=nil then cift[#cift+1]={c.dr,nil,nil,c.ss}
+          else cift[#cift+1]={c.dr,nil,0} end
+        else
+          if c.sv~=nil and c.sv>=-2147483648 and c.sv<=2147483647 then
+            yuva_imm32(c.ds,c.sv)
+          elseif c.sr then
+            M.yuva_sakla(c.sr,c.ds)
+          else
+            local k=H.kazi[1]
+            if c.sv~=nil then M.anlik(c.sv,k)
+            elseif c.rm then M.remat_uret(c.rm,k)
+            elseif c.ss~=nil then M.yuva_yukle(k,c.ss)
+            else M.anlik(0,k) end
+            M.yuva_sakla(k,c.ds)
+          end
+        end
+      end
+      M.paralel(cift)
+    else
+
+      local k_sakla,k_gec=H.kazi[1],H.kazi[2]
+      local function uret(c)
+        if c.dr then
+          if c.sv~=nil then M.anlik(c.sv,c.dr)
+          elseif c.rm then M.remat_uret(c.rm,c.dr)
+          elseif c.ss~=nil then M.yuva_yukle(c.dr,c.ss)
+          elseif c.sr then M.tasi(c.dr,c.sr)
+          else M.anlik(0,c.dr) end
+        else
+          if c.sv~=nil and c.sv>=-2147483648 and c.sv<=2147483647 then
+            yuva_imm32(c.ds,c.sv)
+          elseif c.sr then
+            M.yuva_sakla(c.sr,c.ds)
+          else
+            if c.sv~=nil then M.anlik(c.sv,k_gec)
+            elseif c.rm then M.remat_uret(c.rm,k_gec)
+            elseif c.ss~=nil then M.yuva_yukle(k_gec,c.ss)
+            else M.anlik(0,k_gec) end
+            M.yuva_sakla(k_gec,c.ds)
+          end
+        end
+      end
+      while #isler>0 do
+        local ilerledi=false
+        for i,c in ipairs(isler) do
+          local engel=false
+          for j,o in ipairs(isler) do
+            if i~=j and o.sk==c.dk then engel=true; break end
+          end
+          if not engel then
+            uret(c); table.remove(isler,i); ilerledi=true; break
+          end
+        end
+        if not ilerledi then
+          local c=isler[1]
+          for _,o in ipairs(isler) do if o.sk then c=o; break end end
+          local sk=c.sk
+          if c.ss~=nil then M.yuva_yukle(k_sakla,c.ss)
+          else M.tasi(k_sakla,c.sr or c.rm.remat_reg) end
+          M.son_yuk=nil; M.kazi_ofset[k_sakla]=nil
+          for _,o in ipairs(isler) do
+            if o.sk==sk then
+              if o.rm then
+                local nt={}; for kk,vv in pairs(o.rm) do nt[kk]=vv end
+                nt.remat_reg=k_sakla; o.rm=nt; o.sk='r'..k_sakla
+              else
+                o.sr=k_sakla; o.ss=nil; o.sk='r'..k_sakla
+              end
+            end
+          end
+        end
+      end
+    end
     for _,x in ipairs(ts_yaz) do M.yuva_sakla(x[1],M.yuva_ofset(x[2])) end
   end
 
