@@ -7647,7 +7647,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             gelişen = 1;
         }
         pc_beta := beta + ay[8] - seç(gelişen, ay[9], 0) - enaz(60, ençok(-60, (öz - beta) / 4));
-        eğer derinlik >= 3 && beta < 29000 && !(eş && mutlak(tt_puan) < 29000 && tt_puan < pc_beta) {
+        eğer derinlik >= 5 && beta < 29000 && !(eş && mutlak(tt_puan) < 29000 && tt_puan < pc_beta) {
             pc_son := ara_probcut(a, beta, pc_beta, öz, ham, öneri, kat | (derinlik << 8) | (kesen << 16) | (tt_alış << 17) | (tt_pv << 18) | (gelişen << 19));
             eğer pc_son != SONSUZ {
                 dön pc_son;
