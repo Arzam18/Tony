@@ -4241,9 +4241,7 @@ yapı ÖnbellekKaydı {
 }
 
 yapı ÖnbellekKümesi {
-    kilit: i64;
-    kayıt: u8[48];
-    dolgu: u8[8];
+    kayıt: u8[64];
 }
 genel ortak_bellek: adres = 0;
 genel bellek_kümesi: i64 = 0;
@@ -4288,56 +4286,33 @@ işlev tt_öngetir(ana: u64) {
     }
 }
 
+işlev önbellek_tag(ana: u64, w0_üst: u64): u64 {
+    dön (((ana >> u64(32)) * u64(0x9E3779B1)) ^ (w0_üst * u64(0x85EBCA6B))) & u64(0xffffff);
+}
+
 işlev önbellekten_oku(k: Konum, q: Önbellek): i64 {
     q.sınır = 0;
     c := gör(ÖnbellekKümesi, adres_ekle(ortak_bellek, i64(çarp_yüksek_u64(k.anahtar, u64(bellek_kümesi))) * boyut(ÖnbellekKümesi)));
     kısa := u32(k.anahtar & u64(0xffffffff));
-    eğer işçi_sayısı == 1 {
-        tab := adres(c.kayıt);
-        r := gör(ÖnbellekKaydı, tab);
-        eğer r.anahtar != kısa || (i64(r.bilgi) & 3) == 0 {
-            r = gör(ÖnbellekKaydı, adres_ekle(tab, 16));
-            eğer r.anahtar != kısa || (i64(r.bilgi) & 3) == 0 {
-                r = gör(ÖnbellekKaydı, adres_ekle(tab, 32));
-                eğer r.anahtar != kısa || (i64(r.bilgi) & 3) == 0 {
-                    dön 0;
-                }
-            }
-        }
-        bilgi := i64(r.bilgi);
-        q.pv = (bilgi >> 2) & 1;
-        q.derinlik = i32(i64(r.derinlik));
-        q.puan = i32(i64(r.puan));
-        q.hamle = i64(r.hamle);
-        q.sınır = bilgi & 3;
-        q.değer = i32(i64(r.değer));
-        q.değeri_var = i32((bilgi >> 3) & 1);
-        dön 1;
-    }
-    s1 := atomik_oku(&c.kilit);
-    eğer (s1 & 1) != 0 {
-        dön 0;
-    }
-    yinele(i := 0; i < 3; i += 1) {
-        p := adres_ekle(adres(c.kayıt), i * 16);
-        w0 := u64(atomik_oku(p));
+    tab := adres(c.kayıt);
+    yinele(i := 0; i < 4; i += 1) {
+        p := adres_ekle(tab, i * 16);
+        x0 := u64(atomik_oku(p));
+        x1 := u64(atomik_oku(adres_ekle(p, 8)));
+        w0 := x0 ^ x1;
         eğer u32(w0 & u64(0xffffffff)) == kısa {
-            w1 := u64(atomik_oku(adres_ekle(p, 8)));
-            bilgi := i64((w1 >> u64(24)) & u64(0xff));
-            eğer (bilgi & 3) != 0 {
-                eğer atomik_oku(&c.kilit) != s1 {
-                    dön 0;
-                }
+            bilgi := i64((x1 >> u64(24)) & u64(0xff));
+            eğer (bilgi & 3) != 0 && ((x1 >> u64(40)) & u64(0xffffff)) == önbellek_tag(k.anahtar, w0 >> u64(32)) {
                 q.anahtar = k.anahtar;
                 q.pv = (bilgi >> 2) & 1;
                 q.boş = 0;
-                q.derinlik = i32(i64((w1 >> u64(16)) & u64(0xff)));
+                q.derinlik = i32(i64((x1 >> u64(16)) & u64(0xff)));
                 q.puan = i32(i64(i16((w0 >> u64(48)) & u64(0xffff))));
                 q.hamle = i64((w0 >> u64(32)) & u64(0xffff));
                 q.sınır = bilgi & 3;
-                q.değer = i32(i64(i16(w1 & u64(0xffff))));
+                q.değer = i32(i64(i16(x1 & u64(0xffff))));
                 q.değeri_var = i32((bilgi >> 3) & 1);
-                q.nesil = i64((w1 >> u64(32)) & u64(0xff));
+                q.nesil = i64((x1 >> u64(32)) & u64(0xff));
                 dön 1;
             }
         }
@@ -4358,7 +4333,8 @@ yapı DeğerYuva {
     tahta: u64[4];
     puan: i32;
     damga: i32;
-    dolgu: u8[24];
+    gerilim: u8;
+    dolgu: u8[23];
 }
 sabit DEĞER_YUVA = 262144;
 genel kalıcı_değer: adres = 0;
@@ -4412,6 +4388,7 @@ yapı Arayıcı {
     beraber_eğim: i64;
     kök_kıs: i64;
     tt_güven: i64;
+    tg_faz: i64[4];
     özgeçerli: u8[128];
     kat_ttpv: u8[136];
     durum_geçerli: u8[AZAMİ_KAT];
@@ -4427,6 +4404,8 @@ yapı Arayıcı {
     şah_önbellek: u64[136];
     indirgeme: i32[136];
     deneme_no: i32[136];
+    gerilim: u8[136];
+    gerilim_ana: u64[136];
     tehdit_mask: u64[136];
     th_piyon: u64[136];
     th_hafif: u64[136];
@@ -4445,9 +4424,9 @@ yapı Arayıcı {
     geçmiş: i16[32768];
     alış_geçmişi: i32[5824];
     düzeltme: i32[32768];
-    düzeltme_tp: i32[32768];
-    düzeltme_hf: i32[32768];
-    düzeltme_çift: i32[32768];
+    düzeltme_ağaç: i32[32768];
+    düzeltme_bölge: i32[32768];
+    düzeltme_zincir: i32[32768];
     düzeltme_dv: i32[1536];
     yol: i64[16384];
 }
@@ -4465,16 +4444,14 @@ genel kalıcı_liste: adres = 0;
 
 işlev düzeltme_indisi(k: Konum): i64 {
     h: u64 := k.bit_tahtası[1] * u64(0x9E3779B97F4A7C15) + k.bit_tahtası[7] * u64(0xC2B2AE3D27D4EB4F);
-    h = h ^ (h >> u64(31));
-    h = h * u64(0xD6E8FEB86659FD93);
+    h = (h ^ (h >> u64(31))) * u64(0xD6E8FEB86659FD93);
     dön k.sıra * 16384 + i64((h >> u64(50)) & u64(16383));
 }
 
 işlev taş_indisi(k: Konum, c: i64): i64 {
     b := c * 6;
     h: u64 := k.bit_tahtası[b + 2] * u64(0x9E3779B97F4A7C15) + k.bit_tahtası[b + 3] * u64(0xC2B2AE3D27D4EB4F) + k.bit_tahtası[b + 4] * u64(0x165667B19E3779F9) + k.bit_tahtası[b + 5] * u64(0xD6E8FEB86659FD93) + k.bit_tahtası[b + 6] * u64(0x27D4EB2F165667C5);
-    h = h ^ (h >> u64(29));
-    h = h * u64(0xBF58476D1CE4E5B9);
+    h = (h ^ (h >> u64(29))) * u64(0xBF58476D1CE4E5B9);
     h = h ^ (h >> u64(32));
     dön c * 16384 + k.sıra * 8192 + i64(h & u64(8191));
 }
@@ -4487,14 +4464,13 @@ işlev dv_indisi(a: Arayıcı, k: Konum, kat: i64): i64 {
     dön k.sıra * 768 + (a.taş_izi[kat] - 1) * 64 + hedef(h);
 }
 
-işlev hafif_indisi(k: Konum): i64 {
-    h: u64 := k.bit_tahtası[2] * u64(0x9E3779B97F4A7C15) + k.bit_tahtası[3] * u64(0xC2B2AE3D27D4EB4F) + k.bit_tahtası[6] * u64(0x165667B19E3779F9) + k.bit_tahtası[8] * u64(0xD6E8FEB86659FD93) + k.bit_tahtası[9] * u64(0x27D4EB2F165667C5) + k.bit_tahtası[12] * u64(0x94D049BB133111EB);
-    h = h ^ (h >> u64(30));
-    h = h * u64(0xBF58476D1CE4E5B9);
+işlev bölge_indisi(k: Konum): i64 {
+    h: u64 := k.bit_tahtası[2] * u64(0x9E3779B97F4A7C15) + k.bit_tahtası[3] * u64(0xC2B2AE3D27D4EB4F) + k.bit_tahtası[4] * u64(0x165667B19E3779F9) + k.bit_tahtası[8] * u64(0xD6E8FEB86659FD93) + k.bit_tahtası[9] * u64(0x27D4EB2F165667C5) + k.bit_tahtası[10] * u64(0x94D049BB133111EB) + k.bit_tahtası[6] * u64(0x517CC1B727220A95) + k.bit_tahtası[12] * u64(0x369DEA0F31A53F85);
+    h = (h ^ (h >> u64(30))) * u64(0xBF58476D1CE4E5B9);
     dön k.sıra * 16384 + i64((h >> u64(50)) & u64(16383));
 }
 
-işlev çift_indisi(a: Arayıcı, kat: i64, o: i64): i64 {
+işlev zincir_düz_indisi(a: Arayıcı, kat: i64, o: i64): i64 {
     eğer kat < 1 {
         dön - 1;
     }
@@ -4502,7 +4478,7 @@ işlev çift_indisi(a: Arayıcı, kat: i64, o: i64): i64 {
     eğer h1 == 0 {
         dön - 1;
     }
-    j := kat - o + 1;
+    j := kat - o;
     h0 := 0;
     t0 := 0;
     eğer j >= 1 {
@@ -4517,7 +4493,7 @@ işlev çift_indisi(a: Arayıcı, kat: i64, o: i64): i64 {
     }
     x: u64 := u64(t0 * 64 + hedef(h0)) * u64(0x9E3779B97F4A7C15) + u64(a.taş_izi[kat] * 64 + hedef(h1)) * u64(0xC2B2AE3D27D4EB4F);
     x = x ^ (x >> u64(31));
-    dön seç(o == 4, 16384, 0) + i64((x >> u64(50)) & u64(16383));
+    dön seç(o == 2, 16384, 0) + i64((x >> u64(50)) & u64(16383));
 }
 
 işlev düzelt(a: Arayıcı, k: Konum, öz: i64, kat: i64): i64 {
@@ -4535,26 +4511,28 @@ işlev düzelt(a: Arayıcı, k: Konum, öz: i64, kat: i64): i64 {
     hp = (hp ^ (hp >> u64(31))) * c4;
     b2 := k.bit_tahtası[2];
     b3 := k.bit_tahtası[3];
+    b4 := k.bit_tahtası[4];
     b6 := k.bit_tahtası[6];
-    m23 := b2 * c1 + b3 * c2;
-    ht0 := m23 + k.bit_tahtası[4] * c3 + k.bit_tahtası[5] * c4 + b6 * c5;
+    m234 := b2 * c1 + b3 * c2 + b4 * c3;
+    ht0 := m234 + k.bit_tahtası[5] * c4 + b6 * c5;
     ht0 = (ht0 ^ (ht0 >> u64(29))) * cm;
     ht0 ^= ht0 >> u64(32);
     b8 := k.bit_tahtası[8];
     b9 := k.bit_tahtası[9];
+    b10 := k.bit_tahtası[10];
     b12 := k.bit_tahtası[12];
-    hh := m23 + b6 * c3 + b8 * c4 + b9 * c5 + b12 * u64(0x94D049BB133111EB);
-    hh = (hh ^ (hh >> u64(30))) * cm;
-    ht1 := b8 * c1 + b9 * c2 + k.bit_tahtası[10] * c3 + k.bit_tahtası[11] * c4 + b12 * c5;
+    hb := m234 + b8 * c4 + b9 * c5 + b10 * u64(0x94D049BB133111EB) + b6 * u64(0x517CC1B727220A95) + b12 * u64(0x369DEA0F31A53F85);
+    hb = (hb ^ (hb >> u64(30))) * cm;
+    ht1 := b8 * c1 + b9 * c2 + b10 * c3 + k.bit_tahtası[11] * c4 + b12 * c5;
     ht1 = (ht1 ^ (ht1 >> u64(29))) * cm;
     ht1 ^= ht1 >> u64(32);
-    t := ay[89] * i64(a.düzeltme[s * 16384 + i64((hp >> u64(50)) & u64(16383))]) + ay[90] * i64(a.düzeltme_hf[s * 16384 + i64((hh >> u64(50)) & u64(16383))]) + ay[91] * (i64(a.düzeltme_tp[s * 8192 + i64(ht0 & u64(8191))]) + i64(a.düzeltme_tp[16384 + s * 8192 + i64(ht1 & u64(8191))]));
+    t := ay[89] * i64(a.düzeltme[s * 16384 + i64((hp >> u64(50)) & u64(16383))]) + ay[90] * i64(a.düzeltme_bölge[s * 16384 + i64((hb >> u64(50)) & u64(16383))]) + ay[91] * (i64(a.düzeltme_ağaç[s * 8192 + i64(ht0 & u64(8191))]) + i64(a.düzeltme_ağaç[16384 + s * 8192 + i64(ht1 & u64(8191))]));
     eğer kat >= 1 {
         h1 := a.önceki[kat];
         eğer h1 != 0 {
             t1 := a.taş_izi[kat];
             b1 := hedef(h1);
-            t += 96 * i64(a.düzeltme_dv[s * 768 + (t1 - 1) * 64 + b1]);
+            t += ay[69] * i64(a.düzeltme_dv[s * 768 + (t1 - 1) * 64 + b1]);
             m1: u64 := u64(t1 * 64 + b1) * c2;
             j1 := kat - 1;
             h0 := 0;
@@ -4569,22 +4547,22 @@ işlev düzelt(a: Arayıcı, k: Konum, öz: i64, kat: i64): i64 {
             eğer h0 != 0 {
                 x: u64 := u64(t0 * 64 + hedef(h0)) * c1 + m1;
                 x = x ^ (x >> u64(31));
-                t += 96 * i64(a.düzeltme_çift[i64((x >> u64(50)) & u64(16383))]);
+                t += ay[69] * i64(a.düzeltme_zincir[i64((x >> u64(50)) & u64(16383))]);
             }
-            j3 := kat - 3;
+            j2 := kat - 2;
             h0 = 0;
             t0 = 0;
-            eğer j3 >= 1 {
-                h0 = a.önceki[j3];
-                t0 = a.taş_izi[j3];
-            } yoksa eğer j3 >= -3 {
-                h0 = oyun_önceki[j3 + 3];
-                t0 = oyun_taş[j3 + 3];
+            eğer j2 >= 1 {
+                h0 = a.önceki[j2];
+                t0 = a.taş_izi[j2];
+            } yoksa eğer j2 >= -3 {
+                h0 = oyun_önceki[j2 + 3];
+                t0 = oyun_taş[j2 + 3];
             }
             eğer h0 != 0 {
                 x: u64 := u64(t0 * 64 + hedef(h0)) * c1 + m1;
                 x = x ^ (x >> u64(31));
-                t += 80 * i64(a.düzeltme_çift[16384 + i64((x >> u64(50)) & u64(16383))]);
+                t += ay[71] * i64(a.düzeltme_zincir[16384 + i64((x >> u64(50)) & u64(16383))]);
             }
         }
     }
@@ -4596,33 +4574,35 @@ işlev düzeltme_yaz(a: Arayıcı, k: Konum, fark: i64, derinlik: i64, kat: i64)
     eğer !budama {
         dön 0;
     }
+    w := enaz(28, derinlik * 3 + 2);
+    fark = seç(fark < -980, -980, seç(fark > 980, 980, fark));
+    hedef_v := fark * 124 * w;
+    ters_w := 256 - w;
     i := düzeltme_indisi(k);
-    w := enaz(24, derinlik * 2 + 2);
-    fark = seç(fark < -1024, -1024, seç(fark > 1024, 1024, fark));
-    v := (i64(a.düzeltme[i]) * (256 - w) + fark * 128 * w) / 256;
+    v := (i64(a.düzeltme[i]) * ters_w + hedef_v) / 256;
     a.düzeltme[i] = i32(seç(v < -131072, -131072, seç(v > 131072, 131072, v)));
-    ih := hafif_indisi(k);
-    vh := (i64(a.düzeltme_hf[ih]) * (256 - w) + fark * 128 * w) / 256;
-    a.düzeltme_hf[ih] = i32(seç(vh < -131072, -131072, seç(vh > 131072, 131072, vh)));
+    ib := bölge_indisi(k);
+    vb := (i64(a.düzeltme_bölge[ib]) * ters_w + hedef_v) / 256;
+    a.düzeltme_bölge[ib] = i32(seç(vb < -131072, -131072, seç(vb > 131072, 131072, vb)));
     yinele(c := 0; c < 2; c += 1) {
         j := taş_indisi(k, c);
-        u := (i64(a.düzeltme_tp[j]) * (256 - w) + fark * 128 * w) / 256;
-        a.düzeltme_tp[j] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
+        u := (i64(a.düzeltme_ağaç[j]) * ters_w + hedef_v) / 256;
+        a.düzeltme_ağaç[j] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
     }
     jd := dv_indisi(a, k, kat);
     eğer jd >= 0 {
-        u := (i64(a.düzeltme_dv[jd]) * (256 - w) + fark * 128 * w) / 256;
+        u := (i64(a.düzeltme_dv[jd]) * ters_w + hedef_v) / 256;
         a.düzeltme_dv[jd] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
     }
-    j2 := çift_indisi(a, kat, 2);
-    eğer j2 >= 0 {
-        u := (i64(a.düzeltme_çift[j2]) * (256 - w) + fark * 128 * w) / 256;
-        a.düzeltme_çift[j2] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
+    j1 := zincir_düz_indisi(a, kat, 1);
+    eğer j1 >= 0 {
+        u := (i64(a.düzeltme_zincir[j1]) * ters_w + hedef_v) / 256;
+        a.düzeltme_zincir[j1] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
     }
-    j4 := çift_indisi(a, kat, 4);
-    eğer j4 >= 0 {
-        u := (i64(a.düzeltme_çift[j4]) * (256 - w) + fark * 128 * w) / 256;
-        a.düzeltme_çift[j4] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
+    j2 := zincir_düz_indisi(a, kat, 2);
+    eğer j2 >= 0 {
+        u := (i64(a.düzeltme_zincir[j2]) * ters_w + hedef_v) / 256;
+        a.düzeltme_zincir[j2] = i32(seç(u < -131072, -131072, seç(u > 131072, 131072, u)));
     }
 }
 genel süre_optimum: i64 = -1;
@@ -4631,6 +4611,7 @@ genel kararlı_hamle: i64 = 0;
 genel kararlı_sayı: i64 = 0;
 genel hamle_değişim: i64 = 0;
 genel önceki_tur_puanı: i64 = SONSUZ;
+genel puan_salınım: i64 = 0;
 genel saat_yönetimi: i64 = 0;
 genel hamle_gecikmesi: i64 = 100;
 
@@ -4642,7 +4623,7 @@ işlev saat_bütçesi(kalan: i64, ek: i64, hamle_kaldı: i64, rakip_kalan: i64) 
     eğer hamle_kaldı == 0 && ek == 0 {
         yedek = enaz(kalan / 2, ençok(1000, hamle_gecikmesi * 12));
     }
-    pay := ençok(1, ((kalan - yedek) / ufuk - hamle_gecikmesi + ek * 90 / 100) * ay[62] / 100);
+    pay := ençok(1, ((kalan - yedek) / ufuk - hamle_gecikmesi + ek * ay[51] / 100) * ay[62] / 100);
     eğer hamle_kaldı != 1 && rakip_kalan > kalan {
         indirim := enaz(ay[52], 100 - kalan * 100 / rakip_kalan);
         pay = pay * (100 - indirim) / 100;
@@ -4660,6 +4641,10 @@ işlev saat_bütçesi(kalan: i64, ek: i64, hamle_kaldı: i64, rakip_kalan: i64) 
 işlev saat_turu_bitti(d: i64, h: i64, önceki: i64, puan: i64, geçen: i64, tur: i64, önceki_tur: i64, pay_binde: i64): i64 {
     eğer d == 1 {
         hamle_değişim = 0;
+        puan_salınım = 0;
+    }
+    eğer d >= 4 && mutlak(puan) < 24000 && mutlak(önceki) < 24000 {
+        puan_salınım = (puan_salınım * 2 + mutlak(puan - önceki)) / 3;
     }
     eğer h == kararlı_hamle {
         kararlı_sayı += 1;
@@ -4681,6 +4666,11 @@ işlev saat_turu_bitti(d: i64, h: i64, önceki: i64, puan: i64, geçen: i64, tur
     eğer hamle_değişim > 0 && d >= 6 {
         çarpan = çarpan * (100 + enaz(60, hamle_değişim * 18)) / 100;
     }
+    eğer d >= 6 && puan_salınım > 35 {
+        çarpan = çarpan * (100 + enaz(40, (puan_salınım - 35) / 2)) / 100;
+    } yoksa eğer d >= 7 && puan_salınım < 8 && kararlı_sayı >= 3 {
+        çarpan = çarpan * 90 / 100;
+    }
     eğer d >= 6 && önceki - puan > ay[57] {
         çarpan = çarpan * ay[58] / 100;
     }
@@ -4697,7 +4687,7 @@ işlev saat_turu_bitti(d: i64, h: i64, önceki: i64, puan: i64, geçen: i64, tur
     eğer d >= 5 && önceki_tur > 0 && geçen >= hedef / 2 {
         büyüme := enaz(400, ençok(150, tur * 100 / önceki_tur));
         tahmin := tur * büyüme / 100;
-        eğer geçen + tahmin > hedef * 135 / 100 {
+        eğer geçen + tahmin > hedef * ay[59] / 100 {
             dön 1;
         }
     }
@@ -4786,9 +4776,9 @@ işlev geçmişleri_temizle() {
             bellek_sıfırla(adres(a.geçmiş), 32768 * 2);
             bellek_sıfırla(adres(a.alış_geçmişi), 5824 * 4);
             bellek_sıfırla(adres(a.düzeltme), 32768 * 4);
-            bellek_sıfırla(adres(a.düzeltme_tp), 32768 * 4);
-            bellek_sıfırla(adres(a.düzeltme_hf), 32768 * 4);
-            bellek_sıfırla(adres(a.düzeltme_çift), 32768 * 4);
+            bellek_sıfırla(adres(a.düzeltme_ağaç), 32768 * 4);
+            bellek_sıfırla(adres(a.düzeltme_bölge), 32768 * 4);
+            bellek_sıfırla(adres(a.düzeltme_zincir), 32768 * 4);
             bellek_sıfırla(adres(a.düzeltme_dv), 1536 * 4);
         }
     }
@@ -5565,21 +5555,46 @@ işlev buda(b: i64): i64 {
     dön budama && (BUDAMA_TÜM & b) != 0;
 }
 genel ay: i64[96] = {
-    73, 54, 14, 300, 250, 3, 4, 196, 212, 50, 66, 157, 186, 350, 1024, 1850,
-    1024, 512, 128, 0, 3, 2038, 87, 103, 12, 145, 75, 200, 200, 12, 134, 1500,
-    60, 53, 184, 1039, 1024, 1074, 512, 14, 5, 6, 0, 0, 0, 0, 50, 2,
-    60, 0, 16, 75, 40, 300, 25, 66, 80, 40, 150, 125, 195, 120, 100, 0,
-    203, 100, 512, 256, 3, 3, 4, 0, 0, 0, 20, 0, 0, 0, 0, 0,
-    0, 700000, 869, 939, 3344, 2841, 122, 45, 78, 338, 171, 163, 382, 0, 0, 0
+    73, 54, 14, 300, 250, 3, 31, 151, 191, 55, 78, 106, 111, 350, 297, 16,
+    0, 4, 135, 100, 3, 2324, 95, 92, 8, 111, 72, 192, 221, 7, 821, 1500,
+    994, 62, 181, 1124, 1000, 1038, 500, 13, 5, 6, 0, 82, -29, 86, 19552, 157,
+    350, 51, 16, 95, 40, 300, 25, 61, 77, 40, 150, 133, 207, 120, 100, 0,
+    90, 103, 8, 9, 51, 65, 4, 66, 280, 195, 20, 292, 291, 128, 52, 90,
+    221, 67, 842, 870, 3131, 3089, 94, 41, 61, 226, 187, 180, 307, -6, 71, 119
 };
-tablo ln_tablosu: i64[64] = {
-    0, 0, 177, 281, 355, 412, 459, 498, 532, 562, 589, 614, 636, 657, 676, 693,
-    710, 725, 740, 754, 767, 779, 791, 803, 814, 824, 834, 844, 853, 862, 871, 879,
-    887, 895, 903, 910, 917, 924, 931, 938, 944, 951, 957, 963, 969, 975, 980, 986,
-    991, 996, 1001, 1007, 1012, 1016, 1021, 1026, 1030, 1035, 1039, 1044, 1048, 1052, 1057, 1061
+tablo d_olcek: i64[64] = {
+    0, 0, 143, 215, 269, 311, 347, 377, 404, 427, 448, 467, 484, 499, 514, 527,
+    539, 551, 562, 572, 581, 590, 599, 607, 614, 622, 629, 635, 641, 647, 653, 659,
+    664, 669, 674, 679, 683, 687, 692, 696, 700, 704, 707, 711, 714, 718, 721, 724,
+    727, 730, 733, 736, 739, 741, 744, 747, 749, 751, 754, 756, 758, 761, 763, 765
+};
+tablo m_olcek: i64[64] = {
+    0, 0, 143, 215, 269, 311, 347, 377, 404, 427, 448, 467, 484, 499, 514, 527,
+    539, 551, 562, 572, 581, 590, 599, 607, 614, 622, 629, 635, 641, 647, 653, 659,
+    664, 669, 674, 679, 683, 687, 692, 696, 700, 704, 707, 711, 714, 718, 721, 724,
+    727, 730, 733, 736, 739, 741, 744, 747, 749, 751, 754, 756, 758, 761, 763, 765
+};
+tablo buda_egri: i64[64] = {
+    0, 0, 152, 225, 278, 320, 355, 385, 411, 434, 454, 472, 489, 504, 518, 531,
+    543, 554, 565, 575, 584, 592, 601, 608, 616, 623, 630, 636, 642, 648, 653, 659,
+    664, 669, 674, 678, 683, 687, 691, 695, 699, 703, 706, 710, 713, 716, 719, 723,
+    726, 729, 731, 734, 737, 739, 742, 745, 747, 749, 752, 754, 756, 758, 760, 762
 };
 genel lmr_tablo: i32[8192];
+genel buda_tablo: i32[8192];
 genel nmp_d_tablo: i32[256];
+tablo lmp_egri0: i32[64] = {
+    3, 4, 5, 7, 10, 14, 18, 23, 29, 36, 43, 50, 59, 67, 77, 87,
+    98, 109, 121, 133, 146, 159, 173, 188, 203, 219, 235, 252, 269, 287, 306, 325,
+    344, 364, 384, 405, 427, 449, 472, 495, 518, 542, 567, 592, 618, 644, 670, 697,
+    725, 753, 782, 811, 840, 870, 901, 932, 963, 995, 1028, 1060, 1094, 1128, 1162, 1197
+};
+tablo lmp_egri1: i32[64] = {
+    4, 5, 8, 12, 17, 24, 32, 41, 51, 62, 75, 88, 103, 119, 136, 154,
+    173, 193, 214, 236, 259, 283, 308, 335, 362, 390, 419, 449, 480, 512, 544, 578,
+    613, 649, 685, 723, 761, 800, 841, 882, 924, 967, 1011, 1056, 1101, 1148, 1196, 1244,
+    1293, 1343, 1394, 1446, 1499, 1552, 1607, 1662, 1719, 1776, 1834, 1892, 1952, 2012, 2074, 2136
+};
 genel lmp_tablo: i32[512];
 
 işlev ayar_tablolarını_kur() {
@@ -5587,15 +5602,18 @@ işlev ayar_tablolarını_kur() {
     b1 := ay[11];
     yinele(d := 0; d < 64; d += 1) {
         yinele(m := 0; m < 64; m += 1) {
-            çarpım := ln_tablosu[d] * ln_tablosu[m];
+            çarpım := d_olcek[d] * m_olcek[m];
             lmr_tablo[d * 64 + m] = i32(seç(b0 != 0, çarpım / b0, 0));
             lmr_tablo[4096 + d * 64 + m] = i32(seç(b1 != 0, çarpım / b1, 0));
+            g := buda_egri[d] * buda_egri[m];
+            buda_tablo[d * 64 + m] = i32(g * ay[30] / 100000 + 935);
+            buda_tablo[4096 + d * 64 + m] = i32(g * ay[32] / 100000 + 935);
         }
     }
     yinele(d := 0; d < 256; d += 1) {
-        nmp_d_tablo[d] = i32(seç(ay[6] != 0, d / ay[6], 0));
-        lmp_tablo[d] = i32(seç(ay[64] != 0, (ay[20] + d * d) * 100 / ay[64], SONSUZ));
-        lmp_tablo[256 + d] = i32((ay[20] + d * d) * 100 / 100);
+        nmp_d_tablo[d] = i32((d * ay[6]) / 100);
+        lmp_tablo[d] = i32(seç(d < 64, i64(lmp_egri0[d]) * ay[64] / 100, d * d / 2));
+        lmp_tablo[256 + d] = i32(seç(d < 64, i64(lmp_egri1[d]) * ay[65] / 100, d * d));
     }
 }
 
@@ -5730,54 +5748,47 @@ işlev sürek_oku(a: Arayıcı, kat: i64, taş: i64, b: i64): i64 {
 
 işlev sürek_ptr_yaz(sü: Sürek, v1: adres, v2: adres, v4: adres, sj: i64, ödül: i64) {
     sf := adres(sü.sıfır);
-    artı := (i64(i16_oku(v1, sj)) > 0) + (i64(i16_oku(v2, sj)) > 0) + (i64(i16_oku(v4, sj)) > 0);
-    ö := ödül * (16 + artı) / 16;
     eğer v1 != sf {
         v := i64(i16_oku(v1, sj));
+        ö := ödül * (64 + enaz(24, ençok(-10, v / 768))) / 64;
         i16_yaz(v1, sj, i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384))));
     }
     eğer v2 != sf {
         v := i64(i16_oku(v2, sj));
+        ö := ödül * (64 + enaz(24, ençok(-10, v / 768))) / 64;
         i16_yaz(v2, sj, i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384))));
     }
-    öd4 := ö / 2;
+    öd4 := ödül / 2;
     eğer v4 != sf {
         v := i64(i16_oku(v4, sj));
-        i16_yaz(v4, sj, i16(enaz(32767, ençok(-32768, v + öd4 - v * mutlak(öd4) / 16384))));
+        ö := öd4 * (64 + enaz(24, ençok(-10, v / 768))) / 64;
+        i16_yaz(v4, sj, i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384))));
     }
 }
 
 işlev sürek_yaz(a: Arayıcı, kat: i64, taş: i64, b: i64, ödül: i64) {
     s := gör(Sürek, a.sürek);
-    artı := 0;
     y1 := sürek_yeri(a, kat, 1);
     y2 := sürek_yeri(a, kat, 2);
     y4 := sürek_yeri(a, kat, 4);
-    eğer y1 >= 0 && i64(s.v1[y1 + taş * 64 + b]) > 0 {
-        artı += 1;
-    }
-    eğer y2 >= 0 && i64(s.v2[y2 + taş * 64 + b]) > 0 {
-        artı += 1;
-    }
-    eğer y4 >= 0 && i64(s.v4[y4 + taş * 64 + b]) > 0 {
-        artı += 1;
-    }
-    ö := ödül * (16 + artı) / 16;
     eğer y1 >= 0 {
         j := y1 + taş * 64 + b;
         v := i64(s.v1[j]);
+        ö := ödül * (64 + enaz(24, ençok(-10, v / 768))) / 64;
         s.v1[j] = i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384)));
     }
     eğer y2 >= 0 {
         j := y2 + taş * 64 + b;
         v := i64(s.v2[j]);
+        ö := ödül * (64 + enaz(24, ençok(-10, v / 768))) / 64;
         s.v2[j] = i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384)));
     }
-    öd4 := ö / 2;
+    öd4 := ödül / 2;
     eğer y4 >= 0 {
         j := y4 + taş * 64 + b;
         v := i64(s.v4[j]);
-        s.v4[j] = i16(enaz(32767, ençok(-32768, v + öd4 - v * mutlak(öd4) / 16384)));
+        ö := öd4 * (64 + enaz(24, ençok(-10, v / 768))) / 64;
+        s.v4[j] = i16(enaz(32767, ençok(-32768, v + ö - v * mutlak(ö) / 16384)));
     }
 }
 
@@ -5969,7 +5980,7 @@ işlev sırala_alış(a: Arayıcı, l: Hamleler, öneri: i64, ilk: i64) {
         l.değer[i] = i32(değer);
     }
 }
-tablo tehdit_payı: i64[7] = { 0, 0, 14400, 15360, 24000, 43200, 0 };
+tablo tehdit_payı: i64[7] = { 0, 0, 13600, 14800, 22400, 40800, 0 };
 
 işlev sırala_sessiz_genel(a: Arayıcı, l: Hamleler, kat: i64, ilk: i64, vp: adres, v1: adres, v2: adres, v4: adres) {
     k := a.konum;
@@ -6010,12 +6021,12 @@ işlev sırala_sessiz_genel(a: Arayıcı, l: Hamleler, kat: i64, ilk: i64, vp: a
         sj := taş * 64 + hh;
         l.alış[i] = i8(0);
         tb := i64(((tm_s >> u64(kh)) & u64(1)) << u64(1)) + i64((tm_s >> u64(hh)) & u64(1));
-        değer := 2 * i64(i16_oku(g_tab, tb * 4096 + (h & 4095))) + 2 * i64(i16_oku(vp, sj));
+        değer := (ay[66] * i64(i16_oku(g_tab, tb * 4096 + (h & 4095))) + ay[67] * i64(i16_oku(vp, sj))) / 4;
         eğer kat < 4 {
             yv := i64(a.yakın_geçmiş[kat * 4096 + (h & 4095)]);
             değer += seç(kat == 0, yv * 6, seç(kat == 1, yv * 3, seç(kat == 2, yv * 2, yv * 3 / 2)));
         }
-        değer += i64(i16_oku(v1, sj)) + i64(i16_oku(v2, sj)) + i64(i16_oku(v4, sj));
+        değer += (i64(i16_oku(v1, sj)) * 5 + i64(i16_oku(v2, sj)) * 4 + i64(i16_oku(v4, sj)) * 3) / 4;
         eğer h == katil1 {
             değer += 18000;
         } yoksa eğer h == katil2 {
@@ -6032,8 +6043,8 @@ işlev sırala_sessiz_genel(a: Arayıcı, l: Hamleler, kat: i64, ilk: i64, vp: a
         } yoksa {
             şv = (şs.hedef[tt] & bit(hh)) != u64(0) || ((şs_açan & bit(kh)) != u64(0) && (aynı_hat[şs_şah64 + kh] & bit(hh)) == u64(0));
         }
-        eğer şv && değişim_eşik(k, h, -60) {
-            değer += 18000;
+        eğer şv && değişim_eşik(k, h, -ay[45]) {
+            değer += ay[46];
         }
         eğer tt == 1 {
             eğer (piyon_alanı[sıra * 64 + hh] & h2345) != u64(0) {
@@ -6104,7 +6115,7 @@ işlev sırala_sessiz(a: Arayıcı, l: Hamleler, kat: i64, ilk: i64, vp: adres, 
         sj := taş * 64 + hh;
         l.alış[i] = i8(0);
         tb := i64(((tm_s >> u64(kh)) & u64(1)) << u64(1)) + i64((tm_s >> u64(hh)) & u64(1));
-        değer := 2 * i64(i16_oku(g_tab, tb * 4096 + (h & 4095))) + 2 * i64(i16_oku(vp, sj)) + i64(i16_oku(v1, sj)) + i64(i16_oku(v2, sj)) + i64(i16_oku(v4, sj));
+        değer := ((ay[66] * i64(i16_oku(g_tab, tb * 4096 + (h & 4095))) + ay[67] * i64(i16_oku(vp, sj))) / 4) + (i64(i16_oku(v1, sj)) * 5 + i64(i16_oku(v2, sj)) * 4 + i64(i16_oku(v4, sj)) * 3) / 4;
         eğer h == katil1 {
             değer += 18000;
         } yoksa eğer h == katil2 {
@@ -6125,27 +6136,27 @@ işlev sırala_sessiz(a: Arayıcı, l: Hamleler, kat: i64, ilk: i64, vp: adres, 
             eğer (at_alanı[hh] & h45) != u64(0) {
                 değer += 14000;
             }
-            değer += (i64((th_p >> u64(kh)) & u64(1)) - i64((th_p >> u64(hh)) & u64(1))) * 14400;
+            değer += (i64((th_p >> u64(kh)) & u64(1)) - i64((th_p >> u64(hh)) & u64(1))) * 13600;
         } yoksa eğer tt == 3 {
             eğer (fil_ışını[hh] & h45) != u64(0) && (fil_saldırısı(hh, (dolu(k) & ~bit(kh)) | bit(hh)) & h45) != u64(0) {
                 değer += 14000;
             }
-            değer += (i64((th_p >> u64(kh)) & u64(1)) - i64((th_p >> u64(hh)) & u64(1))) * 15360;
+            değer += (i64((th_p >> u64(kh)) & u64(1)) - i64((th_p >> u64(hh)) & u64(1))) * 14800;
         } yoksa eğer tt == 4 {
             eğer (kale_ışını[hh] & h5) != u64(0) && (kale_saldırısı(hh, (dolu(k) & ~bit(kh)) | bit(hh)) & h5) != u64(0) {
                 değer += 14000;
             }
-            değer += (i64((th_h >> u64(kh)) & u64(1)) - i64((th_h >> u64(hh)) & u64(1))) * 24000;
+            değer += (i64((th_h >> u64(kh)) & u64(1)) - i64((th_h >> u64(hh)) & u64(1))) * 22400;
         } yoksa eğer tt == 5 {
-            değer += (i64((th_k >> u64(kh)) & u64(1)) - i64((th_k >> u64(hh)) & u64(1))) * 43200;
+            değer += (i64((th_k >> u64(kh)) & u64(1)) - i64((th_k >> u64(hh)) & u64(1))) * 40800;
         }
         l.değer[i] = i32(değer);
     }
     eğer şah_n != 0 {
         yinele(j := 0; j < şah_n; j += 1) {
             idx := i64(şah_idx[j]);
-            eğer değişim_eşik(k, i64(l.hamle[idx]), -60) {
-                l.değer[idx] = i32(i64(l.değer[idx]) + 18000);
+            eğer değişim_eşik(k, i64(l.hamle[idx]), -ay[45]) {
+                l.değer[idx] = i32(i64(l.değer[idx]) + ay[46]);
             }
         }
     }
@@ -6221,7 +6232,7 @@ işlev sırala(a: Arayıcı, l: Hamleler, öneri: i64, kat: i64, ilk: i64) {
             kh := kaynak(h);
             hh := hedef(h);
             sj := taş * 64 + hh;
-            değer = 2 * i64(a.geçmiş[geçmiş_indis(sıra, h, tm_s)]) + 2 * i64(i16_oku(vp, sj));
+            değer = (ay[66] * i64(a.geçmiş[geçmiş_indis(sıra, h, tm_s)]) + ay[67] * i64(i16_oku(vp, sj))) / 4;
             eğer kat < 4 {
                 yv := i64(a.yakın_geçmiş[kat * 4096 + (h & 4095)]);
                 değer += seç(kat == 0, yv * 6, seç(kat == 1, yv * 3, seç(kat == 2, yv * 2, yv * 3 / 2)));
@@ -6243,8 +6254,8 @@ işlev sırala(a: Arayıcı, l: Hamleler, öneri: i64, kat: i64, ilk: i64) {
             eğer h == karşı {
                 değer += 16000;
             }
-            eğer şah_sorgusu(k, şs, h) && değişim_eşik(k, h, -60) {
-                değer += 18000;
+            eğer şah_sorgusu(k, şs, h) && değişim_eşik(k, h, -ay[45]) {
+                değer += ay[46];
             }
             tt := tür(taş);
             eğer tt == 1 {
@@ -6388,78 +6399,102 @@ işlev varyantı_yaz(a: Arayıcı, kat: i64, h: i64) {
 
 işlev önbelleğe_yaz(a: Arayıcı, k: Konum, d: i64, sınır: i64, puan: i64, h: i64, değer: i64, kat: i64, pv: i64) {
     c := gör(ÖnbellekKümesi, adres_ekle(ortak_bellek, i64(çarp_yüksek_u64(k.anahtar, u64(bellek_kümesi))) * boyut(ÖnbellekKümesi)));
-    kilitli := işçi_sayısı > 1;
-    s := 0;
-    eğer kilitli {
-        s = atomik_oku(&c.kilit);
-        eğer (s & 1) != 0 || atomik_kıyas_değiştir(&c.kilit, s, s + 1) != s {
-            dön 0;
-        }
-    }
     kısa := u32(k.anahtar & u64(0xffffffff));
-    seçilen := 0;
-    enaz_değer := SONSUZ;
-    yinele(i := 0; i < 3; i += 1) {
-        r := gör(ÖnbellekKaydı, adres_ekle(adres(c.kayıt), i * 16));
-        eğer (i64(r.bilgi) & 3) == 0 || r.anahtar == kısa {
-            seçilen = i;
+    yeninesil := bellek_nesli & 255;
+    tab := adres(c.kayıt);
+    eş_yer := -1;
+    boş_yer := -1;
+    ew0 := u64(0);
+    ex1 := u64(0);
+    t_deep := 0;
+    deep_skor := SONSUZ;
+    dx0 := u64(0);
+    dx1 := u64(0);
+    t_rec := 2;
+    rec_skor := SONSUZ;
+    yinele(i := 0; i < 4; i += 1) {
+        p := adres_ekle(tab, i * 16);
+        x0 := u64(atomik_oku(p));
+        x1 := u64(atomik_oku(adres_ekle(p, 8)));
+        w0 := x0 ^ x1;
+        rb := i64((x1 >> u64(24)) & u64(0xff));
+        eğer (rb & 3) == 0 {
+            eğer boş_yer < 0 {
+                boş_yer = i;
+            }
+            sürdür;
+        }
+        eğer u32(w0 & u64(0xffffffff)) == kısa && ((x1 >> u64(40)) & u64(0xffffff)) == önbellek_tag(k.anahtar, w0 >> u64(32)) {
+            eş_yer = i;
+            ew0 = w0;
+            ex1 = x1;
             kır;
         }
-        önem := i64(r.derinlik) -((bellek_nesli - i64(r.nesil)) & 255) * 8;
-        eğer önem < enaz_değer {
-            enaz_değer = önem;
-            seçilen = i;
+        rd := i64((x1 >> u64(16)) & u64(0xff));
+        rn := i64((x1 >> u64(32)) & u64(0xff));
+        yaş := (yeninesil - rn) & 255;
+        eğer i < 2 {
+            sk := rd * 3 + seç((rb & 3) == 1, 9, 0) + seç(((rb >> 2) & 1) != 0, 5, 0) - yaş * 15;
+            eğer sk < deep_skor {
+                deep_skor = sk;
+                t_deep = i;
+                dx0 = x0;
+                dx1 = x1;
+            }
+        } yoksa {
+            sk := rd - yaş * 12;
+            eğer sk < rec_skor {
+                rec_skor = sk;
+                t_rec = i;
+            }
         }
     }
-    p := adres_ekle(adres(c.kayıt), seçilen * 16);
-    q := gör(ÖnbellekKaydı, p);
-    aynı := (i64(q.bilgi) & 3) != 0 && q.anahtar == kısa;
-    yeninesil := bellek_nesli & 255;
-    eski_bilgi := i64(q.bilgi);
-    pv_koruma := aynı && (eski_bilgi & 3) == 1 && ((eski_bilgi >> 2) & 1) != 0 && i64(q.nesil) == yeninesil && d < i64(q.derinlik);
-    mat_koruma := aynı && mutlak(i64(q.puan)) >= TB_KAZANÇ - AZAMİ_KAT && mutlak(puan) < TB_KAZANÇ - AZAMİ_KAT && d < i64(q.derinlik);
-    eğer mat_koruma || (aynı && i64(q.nesil) == yeninesil && sınır != 1 && (d + 2 * pv + 3 < i64(q.derinlik) || pv_koruma)) {
-        eğer !kilitli {
-            eğer h != 0 {
-                q.hamle = u16(h);
-            }
-            q.nesil = u8(yeninesil);
+    kder := enaz(255, ençok(d, 0));
+    yeni_q := kder * 3 + seç(sınır == 1, 9, 0) + seç(pv != 0, 5, 0);
+    hedef_yer := 0;
+    aynı := eş_yer >= 0;
+    eğer aynı {
+        hedef_yer = eş_yer;
+        eb := i64((ex1 >> u64(24)) & u64(0xff));
+        ed := i64((ex1 >> u64(16)) & u64(0xff));
+        en := i64((ex1 >> u64(32)) & u64(0xff));
+        ep := i64(i16((ew0 >> u64(48)) & u64(0xffff)));
+        eh := i64((ew0 >> u64(32)) & u64(0xffff));
+        eski_q := ed * 3 + seç((eb & 3) == 1, 9, 0) + seç(((eb >> 2) & 1) != 0, 5, 0);
+        pv_koruma := (eb & 3) == 1 && ((eb >> 2) & 1) != 0 && en == yeninesil && d < ed;
+        mat_koruma := mutlak(ep) >= TB_KAZANÇ - AZAMİ_KAT && mutlak(puan) < TB_KAZANÇ - AZAMİ_KAT && d < ed;
+        eğer mat_koruma || (en == yeninesil && sınır != 1 && (yeni_q + 6 < eski_q || pv_koruma)) {
+            nw0 := seç(h != 0, (ew0 & ~u64(0xffff00000000)) | ((u64(h) & u64(0xffff)) << u64(32)), ew0);
+            nt := önbellek_tag(k.anahtar, nw0 >> u64(32));
+            nw1 := (ex1 & u64(0x00000000ffffffff)) | (u64(yeninesil) << u64(32)) | (nt << u64(40));
+            pd := adres_ekle(tab, hedef_yer * 16);
+            atomik_yaz(pd, i64(nw0 ^ nw1));
+            atomik_yaz(adres_ekle(pd, 8), i64(nw1));
             dön 0;
         }
-        w0e := u64_oku(p, 0);
-        w1e := u64_oku(p, 1);
-        eğer h != 0 {
-            w0e = (w0e & ~u64(0xffff00000000)) | ((u64(h) & u64(0xffff)) << u64(32));
+        eğer h == 0 {
+            h = eh;
         }
-        w1e = (w1e & ~u64(0xff00000000)) | (u64(yeninesil) << u64(32));
-        atomik_yaz(p, i64(w0e));
-        atomik_yaz(adres_ekle(p, 8), i64(w1e));
-        atomik_yaz(&c.kilit, s + 2);
-        dön 0;
+    } yoksa eğer boş_yer >= 0 {
+        hedef_yer = boş_yer;
+    } yoksa eğer yeni_q >= deep_skor {
+        pr := adres_ekle(tab, t_rec * 16);
+        atomik_yaz(pr, i64(dx0));
+        atomik_yaz(adres_ekle(pr, 8), i64(dx1));
+        hedef_yer = t_deep;
+    } yoksa {
+        hedef_yer = t_rec;
     }
-    eğer h == 0 && aynı {
-        h = i64(q.hamle);
-    }
-    eski_pv := seç(aynı, (i64(q.bilgi) >> 2) & 1, 0);
+    eski_pv := seç(aynı, (i64((ex1 >> u64(24)) & u64(0xff)) >> 2) & 1, 0);
     kp := seç(puan > TB_KAZANÇ - AZAMİ_KAT, puan + kat, seç(puan < -(TB_KAZANÇ - AZAMİ_KAT), puan - kat, puan));
     kd := seç(değer == SONSUZ, 0, değer);
     kb := sınır | (seç(eski_pv != 0 || pv, 1, 0) << 2) | (seç(değer != SONSUZ, 1, 0) << 3);
-    kder := enaz(255, ençok(d, 0));
-    eğer !kilitli {
-        q.anahtar = kısa;
-        q.hamle = u16(h);
-        q.derinlik = u8(kder);
-        q.puan = i16(kp);
-        q.değer = i16(kd);
-        q.bilgi = u8(kb);
-        q.nesil = u8(yeninesil);
-        dön 0;
-    }
     w0 := u64(kısa) | ((u64(h) & u64(0xffff)) << u64(32)) | (u64(i64(i16(kp)) & 0xffff) << u64(48));
-    w1 := u64(i64(i16(kd)) & 0xffff) | (u64(kder & 0xff) << u64(16)) | (u64(kb & 0xff) << u64(24)) | (u64(yeninesil) << u64(32));
-    atomik_yaz(p, i64(w0));
-    atomik_yaz(adres_ekle(p, 8), i64(w1));
-    atomik_yaz(&c.kilit, s + 2);
+    tg := önbellek_tag(k.anahtar, w0 >> u64(32));
+    w1 := u64(i64(i16(kd)) & 0xffff) | (u64(kder & 0xff) << u64(16)) | (u64(kb & 0xff) << u64(24)) | (u64(yeninesil) << u64(32)) | (tg << u64(40));
+    pd := adres_ekle(tab, hedef_yer * 16);
+    atomik_yaz(pd, i64(w0 ^ w1));
+    atomik_yaz(adres_ekle(pd, 8), i64(w1));
 }
 
 işlev önbellek_puanı(q: Önbellek, kat: i64): i64 {
@@ -6469,25 +6504,14 @@ işlev önbellek_puanı(q: Önbellek, kat: i64): i64 {
 
 işlev önbellek_puanı_elli(q: Önbellek, kat: i64, elli: i64): i64 {
     p := i64(q.puan);
-    eğer p > TB_KAZANÇ - AZAMİ_KAT {
-        eğer p > MAT - AZAMİ_KAT && MAT - p > 100 - elli {
-            dön TB_KAZANÇ - AZAMİ_KAT - 1;
-        }
-        eğer p <= MAT - AZAMİ_KAT && TB_KAZANÇ - p > 100 - elli {
-            dön TB_KAZANÇ - AZAMİ_KAT - 1;
-        }
-        dön p - kat;
+    mp := mutlak(p);
+    eğer mp <= TB_KAZANÇ - AZAMİ_KAT {
+        dön p;
     }
-    eğer p < -(TB_KAZANÇ - AZAMİ_KAT) {
-        eğer p < -(MAT - AZAMİ_KAT) && MAT + p > 100 - elli {
-            dön -(TB_KAZANÇ - AZAMİ_KAT - 1);
-        }
-        eğer p >= -(MAT - AZAMİ_KAT) && TB_KAZANÇ + p > 100 - elli {
-            dön -(TB_KAZANÇ - AZAMİ_KAT - 1);
-        }
-        dön p + kat;
-    }
-    dön p;
+    kalan := 100 - elli;
+    taban := seç(mp > MAT - AZAMİ_KAT, MAT, TB_KAZANÇ);
+    sonuç := seç(taban - mp > kalan, TB_KAZANÇ - AZAMİ_KAT - 1, mp - kat);
+    dön seç(p > 0, sonuç, -sonuç);
 }
 
 işlev durum_yuvası(a: Arayıcı, kat: i64): adres {
@@ -6573,6 +6597,12 @@ işlev s8_değeri_netv5(a: Arayıcı, k: Konum, d: adres, kat: i64): i64 {
     a.th_anahtar[kat] = k.anahtar | u64(1);
     g01 := ((mn0 & p1) | (r0b & hf1) | (q0b & kl1)) | ((mn1 & p0) | (r1b & hf0) | (q1b & kl0));
     g23 := ((k.renkler[0] & ~k.bit_tahtası[6]) & a1m & ~a0m) | ((k.renkler[1] & ~k.bit_tahtası[12]) & a0m & ~a1m);
+    as0 := g01 & k.renkler[0];
+    as1 := g01 & k.renkler[1];
+    gd0 := seç((as0 &(r0b | q0b)) != u64(0), 2, seç((as0 | (g23 & k.renkler[0])) != u64(0), 1, 0));
+    gd1 := seç((as1 &(r1b | q1b)) != u64(0), 2, seç((as1 | (g23 & k.renkler[1])) != u64(0), 1, 0));
+    a.gerilim[kat] = u8(seç(p0s == 0, gd0 | (gd1 << 2), gd1 | (gd0 << 2)));
+    a.gerilim_ana[kat] = k.anahtar | u64(1);
     a0 := adres_ekle(d, p0s * bk_b);
     a1 := adres_ekle(d, p1s * bk_b);
     x0 := adres(x);
@@ -6856,6 +6886,8 @@ işlev değerlendir(a: Arayıcı, kat: i64): i64 {
                 vezir := k.bit_tahtası[5] | k.bit_tahtası[11];
                 şah := k.bit_tahtası[6] | k.bit_tahtası[12];
                 eğer e.tahta[0] == k.renkler[1] && e.tahta[1] == (k.bit_tahtası[1] | k.bit_tahtası[7] | fil | vezir) && e.tahta[2] == (k.bit_tahtası[2] | k.bit_tahtası[8] | fil | şah) && e.tahta[3] == (k.bit_tahtası[4] | k.bit_tahtası[10] | vezir | şah) {
+                    a.gerilim[kat] = e.gerilim;
+                    a.gerilim_ana[kat] = k.anahtar | u64(1);
                     dön i64(e.puan);
                 }
             }
@@ -6893,6 +6925,7 @@ işlev değerlendir(a: Arayıcı, kat: i64): i64 {
         e.tahta[3] = k.bit_tahtası[4] | k.bit_tahtası[10] | vezir | şah;
         e.damga = i32(damga);
         e.puan = i32(puan);
+        e.gerilim = seç(a.gerilim_ana[kat] == (k.anahtar | u64(1)), a.gerilim[kat], u8(0));
         bayt_yaz(a.değer_belleği, idx, tag);
     }
     dön puan;
@@ -6984,8 +7017,9 @@ işlev sessiz_ara(a: Arayıcı, alfa: i64, beta: i64, kat: i64): i64 {
         öz = seç(eş && q.değeri_var != 0, i64(q.değer), değerlendir(a, kat));
         ham = öz;
         öz = düzelt(a, k, öz, kat);
-        eğer budama && k.elli > 24 && mutlak(öz) < 24000 {
-            öz = öz * (224 - k.elli) / 200;
+        eğer budama && k.elli > 20 && mutlak(öz) < 24000 {
+            el := k.elli - 20;
+            öz = öz * (16000 - el * el) / 16000;
         }
         eniyi = öz;
         eğer eş && mutlak(tt_puan) < TB_KAZANÇ - AZAMİ_KAT && (q.sınır == 1 || (q.sınır == 2 && tt_puan > eniyi) || (q.sınır == 3 && tt_puan < eniyi)) {
@@ -7103,7 +7137,7 @@ işlev sessiz_ara(a: Arayıcı, alfa: i64, beta: i64, kat: i64): i64 {
                 sayı += 1;
                 şv_q := şah_sorgusu(k, şs, h);
                 eğer !şv_q && ht < 4 && hedef(h) != önceki_hedef {
-                    eğer sayı > ay[47] {
+                    eğer sayı > seç(alfa - öz > ay[47], 3, 2) {
                         a.budadı[0] += 1;
                         sürdür;
                     }
@@ -7177,7 +7211,7 @@ işlev ara_probcut(a: Arayıcı, beta: i64, pc_beta: i64, öz: i64, ham: i64, ö
     tt_pv := (pak >> 18) & 1;
     gelişen := (pak >> 19) & 1;
     k := a.konum;
-    pc_d := ençok(0, derinlik - 3 - seç(gelişen, 1, 0) - seç(kesen, 1, 0));
+    pc_d := ençok(0, derinlik - 4 - seç(derinlik >= 14, 1, 0) + seç(!gelişen && !kesen, 1, 0));
     pl := kat_listesi(a, kat);
     pg := a.izler[kat];
     pc_eşik := (pc_beta - öz) * 5 / 12;
@@ -7225,28 +7259,18 @@ işlev ara_probcut(a: Arayıcı, beta: i64, pc_beta: i64, öz: i64, ham: i64, ö
             dön 0;
         }
         eğer puan >= pc_beta {
-            önbelleğe_yaz(a, k, ençok(1, pc_d + 1), 2, puan, h, ham, kat, tt_pv);
+            önbelleğe_yaz(a, k, ençok(1, pc_d), 2, puan, h, ham, kat, tt_pv);
             a.budadı[7] += 1;
-            dön seç(mutlak(puan) < 24000, puan -(pc_beta - beta), puan);
+            dön seç(mutlak(puan) < 24000, beta + (puan - pc_beta) * 9 / 10, puan);
         }
     }
     dön SONSUZ;
 }
 
 işlev ara_tt_kes(a: Arayıcı, k: Konum, kat: i64, derinlik: i64, beta: i64, öneri: i64, tehdit: i64, tt_puan: i64): i64 {
-    eğer derinlik >= 7 && öneri != 0 && mutlak(tt_puan) < 24000 && tek_hamle_yasal(k, öneri, tehdit) {
-        tg := a.izler[kat];
-        ilerle(k, öneri, tg);
-        tq := yerel(Önbellek);
-        teş := önbellekten_oku(k, tq);
-        geri(k, tg);
-        eğer teş && ((tt_puan >= beta) != (-önbellek_puanı(tq, kat + 1) >= beta)) {
-            dön 0;
-        }
-    }
     eğer tt_puan >= beta {
         eğer öneri != 0 && alınan_taş(k, öneri) == 0 && hamle_türü(öneri) < 4 && tek_hamle_yasal(k, öneri, tehdit) {
-            tt_öd := enaz(1200, derinlik * 110);
+            tt_öd := enaz(1050, derinlik * 95 + 65);
             tt_t := i64(k.tahta[kaynak(öneri)]);
             eğer a.th_anahtar[kat] != (k.anahtar | u64(1)) {
                 tehdit_doldur(a, k, kat);
@@ -7255,8 +7279,11 @@ işlev ara_tt_kes(a: Arayıcı, k: Konum, kat: i64, derinlik: i64, beta: i64, ö
             sürek_yaz(a, kat, tt_t, hedef(öneri), tt_öd / 2);
             piyon_yaz(a, k, tt_t, hedef(öneri), tt_öd / 2);
         }
-        eğer kat >= 2 && a.önceki[kat] != 0 && a.önceki_av[kat] == 0 && hamle_türü(a.önceki[kat]) < 4 && i64(a.deneme_no[kat - 1]) <= 4 {
-            sürek_yaz(a, kat - 1, a.taş_izi[kat], hedef(a.önceki[kat]), -800);
+        eğer kat >= 2 && a.önceki[kat] != 0 && a.önceki_av[kat] == 0 && hamle_türü(a.önceki[kat]) < 4 {
+            dno := i64(a.deneme_no[kat - 1]);
+            eğer dno >= 1 && dno <= enaz(4, derinlik) {
+                sürek_yaz(a, kat - 1, a.taş_izi[kat], hedef(a.önceki[kat]), -(5 - dno) * 210);
+            }
         }
     }
     dön 1;
@@ -7289,35 +7316,36 @@ işlev ara_tekil(a: Arayıcı, k: Konum, beta: i64, öneri: i64, tt_puan: i64, �
     tt_alış := (pak >> 18) & 1;
     kesen := (pak >> 19) & 1;
     tehdit := (pak >> 20) & 1;
-    tekil_beta := tt_puan - derinlik * ay[10] / 64 - seç(tt_pv && !pv, derinlik, 0);
+    sd_ara := ençok(1, (derinlik * 48) / 100);
+    tekil_beta := tt_puan - derinlik * ay[10] / 70 - seç(tt_pv && !pv, derinlik * 4 / 5, 0);
     a.hariç[kat] = öneri;
-    tekil := ara(a, (derinlik - 1) / 2, tekil_beta - 1, tekil_beta, kat, kesen);
+    tekil := ara(a, sd_ara, tekil_beta - 1, tekil_beta, kat, kesen);
     a.hariç[kat] = 0;
     a.uzunluk[kat] = 0;
     eğer atomik_oku(&dur) {
         dön 0;
     }
-    çift_marj := seç(pv, 150, -10) - seç(!tt_alış, 95, 0) - seç(kat > a.derinlik, 25, 0) - enaz(35, düz_fark / 4) - enaz(35, ençok(-35, a.tt_güven / 160));
-    üçlü_marj := seç(pv, 240, 55) - seç(!tt_alış, 95, 0) + seç(tt_pv, 55, 0) - enaz(35, düz_fark / 4) - seç(kat > a.derinlik, 25, 0);
     uzat := 0;
     d_ek := 0;
     eğer tekil < tekil_beta {
-        uzat = 1 + seç(tekil < tekil_beta - çift_marj, 1, 0) + seç(!tt_alış && tekil < tekil_beta - üçlü_marj, 1, 0);
-        eğer derinlik < AZAMİ_KAT - 4 {
-            d_ek = 1;
-            uzat -= 1;
-        }
+        s_fark := tekil_beta - tekil;
+        b_pay := seç(pv, 145, -12) - seç(!tt_alış, 94, 0) - seç(kat > a.derinlik, 25, 0) - enaz(35, düz_fark / 4) - enaz(35, ençok(-35, a.tt_güven / 14));
+        adim := seç(tt_alış, 95, 88) + seç(tt_pv, 52, 0);
+        uzat = 1 + seç(s_fark > b_pay, 1, 0) + seç(!tt_alış && s_fark > b_pay + adim, 1, 0);
+        d_ek = seç(derinlik < AZAMİ_KAT - 4, 1, 0);
     } yoksa eğer tekil >= beta && tekil < 29000 {
-        a.tt_güven = a.tt_güven - 500 - a.tt_güven * 500 / 8192;
+        pfz := enaz(3, ençok(0, (bit_say(i64(dolu(k))) - 6) / 6));
+        a.tg_faz[pfz] = ençok(-500, a.tg_faz[pfz] * 27 / 32 - 40);
+        a.tt_güven = ençok(-500, a.tt_güven * 27 / 32 - 40);
         eğer !tehdit && k.elli <= 24 && tekil > öz {
-            düzeltme_yaz(a, k, tekil - öz, (derinlik - 1) / 2, kat);
+            düzeltme_yaz(a, k, tekil - öz, sd_ara, kat);
         }
         a.budadı[3] += 1;
-        dön (tekil + beta) / 2;
+        dön (tekil * 3 + beta * 2) / 5;
     } yoksa eğer tt_puan >= beta {
-        uzat = -ay[68];
+        uzat = -enaz(4, ençok(2, (derinlik + 1) / 3));
     } yoksa eğer kesen {
-        uzat = -ay[69];
+        uzat = -enaz(4, ençok(2, (derinlik + 3) / 4));
     }
     i64_yaz(u_out, 0, uzat);
     i64_yaz(u_out, 1, d_ek);
@@ -7359,10 +7387,11 @@ işlev ara_sonuç_yaz(a: Arayıcı, k: Konum, l: Hamleler, av_t: adres, eniyi: i
     }
     ceza_taban := enaz(2200, 12 * ilk_d * ilk_d + 100 * ilk_d);
     eğer eniyi_hamle != 0 {
-        eğer !pv {
-            tg_ö := seç(eniyi_hamle == öneri, 800, -700);
-            a.tt_güven = a.tt_güven + tg_ö - a.tt_güven * mutlak(tg_ö) / 8192;
-        }
+        tg_h := seç(eniyi_hamle == öneri, 500, -500);
+        tg_w := enaz(6, ençok(1, ilk_d / 3));
+        pfz := enaz(3, ençok(0, (bit_say(i64(dolu(k))) - 6) / 6));
+        a.tg_faz[pfz] = (a.tg_faz[pfz] * (32 - tg_w) + tg_h * tg_w) / 32;
+        a.tt_güven = (a.tt_güven * (32 - tg_w) + tg_h * tg_w) / 32;
         ht := hamle_türü(eniyi_hamle);
         av := alınan_taş(k, eniyi_hamle);
         taş := i64(k.tahta[kaynak(eniyi_hamle)]);
@@ -7432,9 +7461,6 @@ işlev ara_sonuç_yaz(a: Arayıcı, k: Konum, l: Hamleler, av_t: adres, eniyi: i
     eğer !tehdit && hariç_var == 0 && k.elli <= 24 && mutlak(eniyi) < TB_KAZANÇ - AZAMİ_KAT && !(eniyi_hamle != 0 && alınan_taş(k, eniyi_hamle) != 0) && !(eniyi >= beta && eniyi <= öz) && !(eniyi_hamle == 0 && eniyi >= öz) {
         düzeltme_yaz(a, k, eniyi - öz, ilk_d, kat);
     }
-    eğer budama && eniyi <= ilk_alfa && kat >= 1 && a.kat_ttpv[kat - 1] != u8(0) {
-        tt_pv = 1;
-    }
     eğer hariç_var == 0 {
         önbelleğe_yaz(a, k, ilk_d, seç(eniyi >= beta, 2, seç(eniyi <= ilk_alfa, 3, 1)), eniyi, eniyi_hamle, ham, kat, tt_pv);
     }
@@ -7483,15 +7509,14 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     tt_pv := seç(hariç != 0, i64(a.kat_ttpv[kat]), pv || (eş && q.pv != 0));
     a.kat_ttpv[kat] = u8(tt_pv);
     tt_derinlik := seç(eş, i64(q.derinlik), -1);
-    tt_gerek := derinlik + seç(budama && q.sınır != 1 && tt_puan > beta, 1, 0);
-    eğer !pv && hariç == 0 && !beraber && kat >= a.boş_alt_kat && eş && tt_derinlik >= tt_gerek && (!budama || derinlik > 4 || kesen == (tt_puan >= beta)) && k.elli < 90 {
-        eğer q.sınır == 1 || (q.sınır == 2 && tt_puan >= beta) || (q.sınır == 3 && tt_puan <= alfa) {
-            eğer !budama || (tt_puan < beta && (derinlik < 7 || öneri == 0 || mutlak(tt_puan) >= 24000)) {
+    eğer !pv && hariç == 0 && !beraber && kat >= a.boş_alt_kat && eş && k.elli < 88 {
+        tt_ek := seç(budama && !kesen && q.sınır == 2 && tt_puan >= beta, 1, 0);
+        eğer tt_derinlik >= derinlik + tt_ek && (q.sınır == 1 || (q.sınır == 2 && tt_puan >= beta) || (q.sınır == 3 && tt_puan <= alfa)) {
+            eğer !budama || tt_puan < beta {
                 dön tt_puan;
             }
-            eğer ara_tt_kes(a, k, kat, derinlik, beta, öneri, tehdit, tt_puan) != 0 {
-                dön tt_puan;
-            }
+            ara_tt_kes(a, k, kat, derinlik, beta, öneri, tehdit, tt_puan);
+            dön tt_puan;
         }
     }
     eğer tb_sayısı > 0 && hariç == 0 && k.rok == 0 && k.elli == 0 && derinlik >= tb_sonda_derinliği && bit_say(dolu(k)) <= tb_en_büyük {
@@ -7516,12 +7541,16 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     eğer !tehdit && hariç == 0 {
         öz = düzelt(a, k, öz, kat);
         düz_fark = mutlak(öz - ham);
-        eğer budama && k.elli > 24 && mutlak(öz) < 24000 {
-            öz = öz * (224 - k.elli) / 200;
+        eğer budama && k.elli > 20 && mutlak(öz) < 24000 {
+            el := k.elli - 20;
+            öz = öz * (16000 - el * el) / 16000;
         }
     }
     a.özdeğer[kat] = i32(öz);
     a.özgeçerli[kat] = u8(!tehdit);
+    gv := seç(!tehdit && a.gerilim_ana[kat] == (k.anahtar | u64(1)), i64(a.gerilim[kat]), 0);
+    g_biz := gv & 3;
+    g_rak := (gv >> 2) & 3;
     tahmin := öz;
     eğer !tehdit && eş && (q.sınır == 1 || (q.sınır == 2 && tt_puan > öz) || (q.sınır == 3 && tt_puan < öz)) {
         tahmin = tt_puan;
@@ -7536,22 +7565,14 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     }
     gelişen := gelişme > 0;
     eğer budama && !tehdit && hariç == 0 && kat >= 1 && a.önceki[kat] != 0 && a.önceki_av[kat] == 0 && hamle_türü(a.önceki[kat]) < 4 && a.özgeçerli[kat - 1] != u8(0) {
-        öh := a.önceki[kat];
-        sürpriz := enaz(180, ençok(-180, -(i64(a.özdeğer[kat - 1]) + öz))) + 35;
-        geçmiş_yaz_tm(a, 1 - k.sıra, öh, a.tehdit_mask[kat - 1], sürpriz * 2);
-        öt := a.taş_izi[kat];
-        eğer !eş && tür(öt) >= 2 {
-            piyon_yaz(a, k, öt, hedef(öh), sürpriz * 2);
-        }
-    }
-    eğer budama && !tehdit && hariç == 0 && kat >= 1 && a.özgeçerli[kat - 1] != u8(0) {
-        ind := i64(a.indirgeme[kat]);
-        eğer ind >= 2 {
-            top_öz := i64(a.özdeğer[kat - 1]) + öz;
-            eğer ind >= 3 && top_öz < 0 && derinlik < AZAMİ_KAT - 4 {
-                derinlik += 1;
-            } yoksa eğer top_öz > 135 && derinlik >= 2 {
-                derinlik -= 1;
+        ed := -(i64(a.özdeğer[kat - 1]) + öz);
+        eğer mutlak(ed) > 18 {
+            öh := a.önceki[kat];
+            sürpriz := ed * 660 / (mutlak(ed) + 160) + 55;
+            geçmiş_yaz_tm(a, 1 - k.sıra, öh, a.tehdit_mask[kat - 1], sürpriz);
+            öt := a.taş_izi[kat];
+            eğer !eş && tür(öt) >= 2 {
+                piyon_yaz(a, k, öt, hedef(öh), sürpriz);
             }
         }
     }
@@ -7561,8 +7582,10 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     dost_np := k.bit_tahtası[k.sıra * 6 + 2] | k.bit_tahtası[k.sıra * 6 + 3] | k.bit_tahtası[k.sıra * 6 + 4] | k.bit_tahtası[k.sıra * 6 + 5];
     zz_yok := (k.bit_tahtası[k.sıra * 6 + 4] | k.bit_tahtası[k.sıra * 6 + 5]) != u64(0) || (dost_np &(dost_np - u64(1))) != u64(0);
     tt_alış := öneri != 0 && (alınan_taş(k, öneri) != 0 || hamle_türü(öneri) >= 4);
+    nmp_tehlike := 0;
     eğer !pv && !tehdit && hariç == 0 && budama {
-        eğer tahmin < alfa - ay[92] * derinlik && alfa > -29000 && alfa < 24000 && mat_sınırı == 0 {
+        raz_m := ençok((ay[92] * derinlik) / 2, ay[92] * derinlik + ay[93] * derinlik * derinlik);
+        eğer derinlik <= ay[15] && tahmin < alfa - raz_m && alfa > -29000 && alfa < 24000 && mat_sınırı == 0 {
             puan := sessiz_ara(a, alfa, beta, kat);
             eğer atomik_oku(&dur) {
                 dön 0;
@@ -7573,16 +7596,18 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             }
             a.uzunluk[kat] = 0;
         }
-        rfp_çarpan := enaz(ay[88], ay[87] + 4 * derinlik) - seç(!eş, 16, 0);
-        rfp_marj := ençok(22, rfp_çarpan * derinlik - seç(gelişen, rfp_çarpan, 0)) + düz_fark / 4;
+        rfp_birim := ay[87] + derinlik * ay[88] / (derinlik + 7) - seç(!eş, 14, 0);
+        rfp_trend := seç(gelişme > 0, enaz(rfp_birim, rfp_birim / 2 + gelişme / 2), 0);
+        rfp_marj := ençok(24, rfp_birim * derinlik - rfp_trend) + düz_fark / 4;
         eğer !tt_pv && derinlik <= ay[2] && (!eş || öneri == 0 || tt_alış || derinlik <= 6) && tahmin - rfp_marj >= beta && tahmin < 29000 && beta > -29000 {
             eğer !kat_şahsız_yasal_var(a, k, kat) {
                 dön 0;
             }
             a.budadı[1] += 1;
-            dön (tahmin + beta) / 2;
+            dön (tahmin * 3 + beta * 2) / 5;
         }
-        nmp_alt := beta + seç(kesen, ençok(0, 115 - 14 * derinlik - seç(gelişen, 35, 0)), ençok(0, 200 - 12 * derinlik));
+        nmp_g := seç(g_biz == 2, ay[43], seç(g_biz == 0 && g_rak == 0, ay[44], 0));
+        nmp_alt := beta + seç(kesen, ençok(0, 115 - 14 * derinlik - seç(gelişen, 35, 0)), ençok(0, 200 - 12 * derinlik)) + nmp_g;
         eğer !tt_pv && a.önceki[kat] != 0 && öz >= beta && tahmin >= nmp_alt && kat >= a.boş_alt_kat && zz_yok && beta > -29000 && tahmin < 29000 {
             eski_ep := k.geçer;
             eski_anahtar := k.anahtar;
@@ -7600,11 +7625,10 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             }
             k.dönüşsüz = k.iz_sayısı;
             k.yol = döndür_sola(eski_yol, 11) ^ k.anahtar ^ u64(0x4e554c4c);
-            nmp_d := seç(derinlik < 256, i64(nmp_d_tablo[derinlik]), derinlik / ay[6]);
-            nmp_fark := tahmin - beta;
-            b7 := ay[7];
-            nmp_ek := seç(b7 > 0, (nmp_fark >= b7) + (nmp_fark >= 2 * b7) + (nmp_fark >= 3 * b7), enaz(3, ençok(0, nmp_fark / b7)));
-            azalt := 4 + nmp_d + nmp_ek;
+            nmp_fark := ençok(0, tahmin - beta);
+            nmp_d := seç(derinlik < 256, i64(nmp_d_tablo[derinlik]), (derinlik * ay[6]) / 100);
+            nmp_ek := enaz(4, nmp_fark / ençok(1, ay[7]));
+            azalt := ençok(3, 4 + nmp_d + nmp_ek + seç(g_biz == 0 && g_rak == 0 && derinlik >= 8, 1, seç(g_biz == 2, -1, 0)));
             a.önceki[kat + 1] = 0;
             a.taş_izi[kat + 1] = 0;
             a.önceki_av[kat + 1] = 0;
@@ -7622,6 +7646,9 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             eğer atomik_oku(&dur) {
                 dön 0;
             }
+            eğer puan < beta - ay[76] && puan > -24000 {
+                nmp_tehlike = 1;
+            }
             eğer puan >= beta && puan < 29000 {
                 eğer !kat_şahsız_yasal_var(a, k, kat) {
                     dön 0;
@@ -7630,7 +7657,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
                     a.budadı[2] += 1;
                     dön puan;
                 }
-                a.boş_alt_kat = kat + (derinlik - azalt) / 2;
+                a.boş_alt_kat = kat + ençok(1, (derinlik - azalt) * 3 / 5);
                 doğrulama := ara(a, derinlik - azalt, beta - 1, beta, kat, 0);
                 a.boş_alt_kat = 0;
                 a.uzunluk[kat] = 0;
@@ -7654,20 +7681,20 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             }
         }
     }
-    eğer !pv && hariç == 0 && budama && eş && q.sınır == 2 && tt_derinlik >= derinlik - 4 && tt_puan >= beta + 320 && mutlak(tt_puan) < 24000 && mutlak(beta) < 24000 {
+    eğer !pv && !tt_pv && hariç == 0 && budama && eş && q.sınır == 2 && ((tt_derinlik + 3 >= derinlik && tt_puan >= beta + ay[48]) || (tt_derinlik + 4 >= derinlik && tt_puan >= beta + ay[48] + ay[79])) && mutlak(tt_puan) < 24000 && mutlak(beta) < 24000 {
         a.budadı[7] += 1;
-        dön beta + 320;
+        dön beta + (tt_puan - beta) * ay[49] / 100;
     }
     uzat := 0;
-    mekik := öneri != 0 && !tt_alış && k.elli >= 10 && kat >= 18 && a.önceki[kat - 1] != 0 && kaynak(öneri) == hedef(a.önceki[kat - 1]) && hedef(öneri) == kaynak(a.önceki[kat - 1]);
-    eğer budama && hariç == 0 && öneri != 0 && !mekik && derinlik >= ay[41] + seç(tt_pv, 1, 0) && eş && q.sınır != 3 && tt_derinlik >= derinlik - 3 && tt_puan < 29000 && tt_puan > -29000 && kat < AZAMİ_KAT - 8 && tek_hamle_yasal(k, öneri, tehdit) {
+    mekik := öneri != 0 && !tt_alış && k.elli >= 12 && kat >= 14 && ((a.önceki[kat - 1] != 0 && kaynak(öneri) == hedef(a.önceki[kat - 1]) && hedef(öneri) == kaynak(a.önceki[kat - 1])) || (a.önceki[kat - 3] != 0 && kaynak(öneri) == hedef(a.önceki[kat - 3]) && hedef(öneri) == kaynak(a.önceki[kat - 3])));
+    eğer budama && hariç == 0 && öneri != 0 && !mekik && derinlik >= 7 - seç(!tt_pv && !pv, 1, 0) && eş && q.sınır != 3 && tt_derinlik * 5 >= derinlik * 4 - 8 && tt_puan < 29000 && tt_puan > -29000 && kat < AZAMİ_KAT - 8 && tek_hamle_yasal(k, öneri, tehdit) {
         u_out := yerel_dizi(i64, 2);
         tek_son := ara_tekil(a, k, beta, öneri, tt_puan, öz, düz_fark, kat | (derinlik << 8) | (pv << 16) | (tt_pv << 17) | (tt_alış << 18) | (kesen << 19) | (tehdit << 20), adres(u_out));
         eğer tek_son != SONSUZ {
             dön tek_son;
         }
-        uzat = u_out[0];
         derinlik += u_out[1];
+        uzat = u_out[0] - u_out[1];
     }
     l := kat_listesi(a, kat);
     şs := liste_şs(l);
@@ -7715,7 +7742,10 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
     sayılan := 0;
     sessizleri_atla := 0;
     g := a.izler[kat];
-    lmp_sınır := seç(derinlik < 256 && ay[64] != 0, i64(lmp_tablo[gelişen * 256 + derinlik]), (ay[20] + derinlik * derinlik) * 100 / seç(gelişen, 100, ay[64]));
+    lmp_sınır := seç(derinlik < 256, i64(lmp_tablo[gelişen * 256 + derinlik]), derinlik * derinlik);
+    eğer nmp_tehlike {
+        lmp_sınır = lmp_sınır * ay[95] / 100;
+    }
     yinele(i := 0; i < 512; i += 1) {
         eğer aşama == 0 && i == 1 {
             eğer tehdit {
@@ -7802,11 +7832,13 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
         }
         sayılan += 1;
         a.deneme_no[kat] = i32(sayılan);
-        r_taban := i64(lmr_tablo[seç(sessiz, 4096, 0) + enaz(63, derinlik) * 64 + enaz(63, sayılan)]);
-        r_buda := r_taban + seç(!gelişen, r_taban * 3 / 8 + 640, 0) + 960 + seç(tt_pv, 768, 0) - geçmiş * ay[86] / 1024;
-        f_d := derinlik - 1 - r_buda / 1024;
-        lmr_d := ençok(0, f_d);
-        son_taş := alfa < 0 && (dost_np & ~bit(kh)) == u64(0);
+        t_idx := seç(sessiz, 4096, 0) + enaz(63, derinlik) * 64 + enaz(63, sayılan);
+        r_taban := i64(lmr_tablo[t_idx]);
+        b_ind := i64(buda_tablo[t_idx]);
+        b_milli := derinlik * 1000 - 1000 - b_ind - seç(!gelişen, (b_ind - 935) * 3 / 10 + 625, 0) - seç(tt_pv, 750, 0) + geçmiş * ay[86] / 1000;
+        p_d := (b_milli + 64000) / 1000 - 64;
+        pr_d := ençok(0, p_d);
+        pat_riski := alfa < 25 && (dost_np &(dost_np - u64(1))) == u64(0);
         eğer eniyi > -29000 && alfa < 29000 && mat_sınırı == 0 && !tehdit && dost_np != u64(0) && budama {
             eğer sessiz {
                 eğer sayılan >= lmp_sınır {
@@ -7826,12 +7858,12 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
                     sürdür;
                 }
                 eğer !pv && !şah_sorgusu(k, şs, h) {
-                    eğer (f_d <= 5 && geçmiş < -ay[21] * derinlik) || (geçmiş - ana_g < -3400 * derinlik) {
+                    eğer (p_d <= 5 && geçmiş < -(ay[21] * derinlik + ay[81] * derinlik * derinlik)) || (geçmiş - ana_g < -(3200 * derinlik + 85 * derinlik * derinlik)) {
                         a.budadı[5] += 1;
                         sürdür;
                     }
-                    eğer f_d <= 10 {
-                        ufuk_değer := öz + ay[22] + ay[23] * f_d + seç(öz > alfa, 60, 0);
+                    eğer p_d <= 10 {
+                        ufuk_değer := öz + ay[22] + ay[23] * p_d + enaz(60, ençok(-60, gelişme / 3)) + enaz(70, ençok(-70, geçmiş / 180));
                         eğer ufuk_değer <= alfa {
                             eğer eniyi < ufuk_değer && ufuk_değer < 24000 {
                                 eniyi = ufuk_değer;
@@ -7840,11 +7872,11 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
                             sürdür;
                         }
                     }
-                    eğer !son_taş && f_d <= 8 && !değişim_eşik(k, h, -ay[24] * lmr_d * lmr_d) {
+                    eğer !pat_riski && p_d <= 8 && !değişim_eşik(k, h, -ay[24] * pr_d * (pr_d + 1)) {
                         a.budadı[7] += 1;
                         sürdür;
                     }
-                } yoksa eğer !pv && !son_taş && derinlik <= 8 && !değişim_eşik(k, h, -ay[25] * derinlik) {
+                } yoksa eğer !pv && !pat_riski && derinlik <= 8 && !değişim_eşik(k, h, -ay[25] * derinlik) {
                     a.budadı[7] += 1;
                     sürdür;
                 }
@@ -7852,11 +7884,11 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
                 alış := i64(l.alış[i]);
                 al_geç := i64(a.alış_geçmişi[alış_yeri(taş, b, av)]);
                 c_eşik := -ay[26] * derinlik - al_geç / 128;
-                eğer !son_taş && derinlik <= 8 && (alış < 0 || c_eşik > 0) && !değişim_eşik(k, h, c_eşik) {
+                eğer !pat_riski && derinlik <= 8 && (alış < 0 || c_eşik > 0) && !değişim_eşik(k, h, c_eşik) {
                     a.budadı[7] += 1;
                     sürdür;
                 }
-                eğer f_d <= 8 && ht < 6 && öz + ay[27] + ay[28] * lmr_d + değişim_bedeli[av] * 12 / 5 + al_geç / 16 <= alfa && !şah_sorgusu(k, şs, h) {
+                eğer p_d <= 8 && ht < 6 && öz + ay[27] + ay[28] * pr_d + değişim_bedeli[av] * 12 / 5 + al_geç / 16 <= alfa && !şah_sorgusu(k, şs, h) {
                     a.budadı[0] += 1;
                     sürdür;
                 }
@@ -7875,29 +7907,38 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
         eğer !gelişen {
             r += ay[83];
         }
+        eğer !pv && !kesen {
+            r += ay[14];
+        }
+        eğer sessiz {
+            r += seç(g_biz == 2, -ay[72], seç(g_biz == 0 && g_rak == 0, ay[73], 0));
+        }
+        eğer nmp_tehlike && sessiz {
+            r -= ay[75];
+        }
         eğer kesen {
-            r += ay[84] + seç(öneri == 0, 896, 0);
+            r += ay[84] + seç(öneri == 0, 875, 0);
         }
         eğer tt_pv {
-            r -= ay[85] + seç(pv, 960, 0) + seç(eş && tt_derinlik >= derinlik, 768, 0) + seç(eş && tt_puan > alfa, 640, 0);
+            r -= ay[85] + seç(pv, 940, 0) + seç(eş && q.sınır == 1, 880, 0);
         }
-        eğer a.kesme[kat + 1] > 1 {
-            r += 384 + seç(a.kesme[kat + 1] > 2, 896, 0) + seç(!pv && !kesen, 896, 0);
-        } yoksa eğer h == öneri {
-            r -= 1920;
+        km := a.kesme[kat + 1];
+        eğer km > 0 {
+            r += enaz(2400, km * km * ay[80] + seç(!pv && !kesen && km > 1, 620, 0));
+        }
+        eğer h == öneri {
+            pfz := enaz(3, ençok(0, (bit_say(i64(dolu(k))) - 6) / 6));
+            r -= 1800 + (a.tt_güven + a.tg_faz[pfz]) * ay[94] / 200;
         }
         eğer tt_alış && sessiz {
             r += ay[35];
         }
-        r -= sayılan * 56 + enaz(320, düz_fark * 2) + geçmiş * ay[86] / 1024;
-        eğer sessiz && !tehdit && mutlak(alfa) < 24000 {
-            r += enaz(192, ençok(-128, (alfa - tahmin) * 5 / 2));
-        }
-        eğer !pv && !kesen {
-            r += r / (derinlik + 1);
-        }
+        r -= sayılan * ay[68] + enaz(312, düz_fark * 2) + geçmiş * ay[86] / 1000;
         yeni_d := derinlik - 1 + seç(h == öneri, uzat, 0);
         puan := 0;
+        eğer işçi_sayısı > 1 && a.kimlik > 0 && sessiz && !pv {
+            r += (a.kimlik & 3) * 65 - 95;
+        }
         eğer budama && derinlik >= 2 && aranan >= 1 {
             eğer !şah_bilindi {
                 şah_verdi = kat_tehditte(a, k, kat + 1);
@@ -7905,27 +7946,28 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
             eğer şah_verdi {
                 r -= ay[37];
             }
-            d_azalt := ençok(1, enaz(yeni_d + 1, yeni_d - r / 1024)) + seç(pv, 1, 0);
+            d_azalt := ençok(1, enaz(yeni_d + 1, yeni_d - r / 1000)) + seç(pv, 1, 0);
             a.indirgeme[kat + 1] = i32(ençok(0, yeni_d - d_azalt));
             puan = -ara(a, d_azalt, -alfa - 1, -alfa, kat + 1, 1);
             a.indirgeme[kat + 1] = i32(0);
             eğer !atomik_oku(&dur) && puan > alfa && d_azalt < yeni_d {
-                yeni_d += seç(puan > eniyi + ay[33], 1, 0) - seç(puan < eniyi + 8, 1, 0);
-                eğer yeni_d > d_azalt {
-                    puan = -ara(a, yeni_d, -alfa - 1, -alfa, kat + 1, !kesen);
+                fa := puan - alfa;
+                hedef_d := yeni_d + seç(fa > ay[33] + yeni_d * 4, 1, 0) - seç(fa <= 12 && yeni_d > d_azalt + 1, 1, 0);
+                eğer hedef_d > d_azalt {
+                    puan = -ara(a, hedef_d, -alfa - 1, -alfa, kat + 1, !kesen);
                 }
                 eğer !atomik_oku(&dur) && sessiz {
-                    sürek_ptr_yaz(gör(Sürek, a.sürek), adres_ekle(0, i64(av_t[1])), adres_ekle(0, i64(av_t[2])), adres_ekle(0, i64(av_t[3])), taş * 64 + b, 650);
+                    lmr_fb := seç(puan > alfa, enaz(1400, ay[77] * yeni_d + 120), -enaz(800, ay[78] * yeni_d + 60));
+                    sürek_ptr_yaz(gör(Sürek, a.sürek), adres_ekle(0, i64(av_t[1])), adres_ekle(0, i64(av_t[2])), adres_ekle(0, i64(av_t[3])), taş * 64 + b, lmr_fb);
                 }
             }
         } yoksa eğer !pv || aranan >= 1 {
-            r0 := r + seç(öneri == 0, 1024, 0);
-            d0 := yeni_d - seç(budama && r0 > 4800, 1, 0) - seç(budama && r0 > 5500 && yeni_d > 2, 1, 0);
+            d0 := yeni_d - seç(budama && !pv && aranan >= 1 && yeni_d >= 2 && r >= 4500, 1, 0);
             puan = -ara(a, d0, -alfa - 1, -alfa, kat + 1, !kesen);
         }
         eğer pv && !atomik_oku(&dur) && (aranan == 0 || puan > alfa) {
             pv_d := ilk_d - 1 + seç(h == öneri, uzat, 0);
-            eğer budama && h == öneri && pv_d <= 0 && (tt_derinlik >= 2 || (eş && mutlak(tt_puan) >= TB_KAZANÇ - AZAMİ_KAT && tt_derinlik >= 1)) {
+            eğer budama && h == öneri && pv_d <= 0 && tt_derinlik >= 2 {
                 pv_d = 1;
             }
             puan = -ara(a, pv_d, -beta, -alfa, kat + 1, 0);
@@ -7946,7 +7988,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
                     a.kesme[kat] += 1;
                     kır;
                 }
-                eğer budama && derinlik == ilk_d && ilk_d >= 4 && ilk_d <= 13 && mutlak(puan) < 24000 {
+                eğer budama && derinlik == ilk_d && ilk_d >= 5 && aranan >= 2 && mutlak(puan) < 24000 {
                     derinlik = ençok(2, ilk_d - 1);
                 }
                 alfa = puan;
@@ -7974,7 +8016,7 @@ işlev ara(a: Arayıcı, derinlik: i64, alfa: i64, beta: i64, kat: i64, kesen: i
         dön seç(tehdit, -MAT + kat, 0);
     }
     eğer budama && eniyi >= beta && mutlak(eniyi) < 24000 && mutlak(alfa) < 24000 {
-        eniyi = (eniyi * ilk_d + beta) / (ilk_d + 1);
+        eniyi = (eniyi * 3 + beta) / 4;
     }
     dön ara_sonuç_yaz(a, k, l, adres(av_t), eniyi, beta, öz, kat | (ilk_d << 8) | (pv << 16) | (tehdit << 17) | (seç(hariç != 0, 1, 0) << 18) | (tt_pv << 19) | (eniyi_hamle << 20) | (öneri << 36));
 }
@@ -7999,17 +8041,17 @@ işlev kök_hamlesini_ara(a: Arayıcı, i: i64, ilk: i64, n: i64, koru: i64) {
         şv_k := şah_verir(k, h);
         iyi_k := !sessiz_k && değişim_eşik(k, h, -45) != 0;
         rk := i64(lmr_tablo[seç(iyi_k, 0, 4096) + enaz(63, etkin_d) * 64 + enaz(63, n + 1)]);
-        rk -= 384 + seç(koru, 1280, 0) + seç(şv_k, 1024, 0);
+        rk -= 375 + seç(koru, 1250, 0) + seç(şv_k, 1000, 0);
         tk := i64(k.tahta[kaynak(h)]);
         eğer sessiz_k {
             gk := i64(a.geçmiş[geçmiş_indis(k.sıra, h, a.tehdit_mask[0])]) + sürek_oku(a, 0, tk, hedef(h)) + piyon_oku(a, k, tk, hedef(h));
-            rk -= gk * 128 / 1024;
+            rk -= gk * 125 / 1000;
         } yoksa eğer iyi_k {
-            rk -= 1280 + i64(a.alış_geçmişi[alış_yeri(tk, hedef(h), av_k)]) / 8;
+            rk -= 1250 + i64(a.alış_geçmişi[alış_yeri(tk, hedef(h), av_k)]) / 8;
         } yoksa {
-            rk += 768;
+            rk += 750;
         }
-        azalt = enaz(etkin_d - 2, ençok(0, rk / 1024));
+        azalt = enaz(etkin_d - 2, ençok(0, rk / 1000));
     }
     hamle_yap(a, k, h, g, 0);
     puan := 0;
@@ -8054,7 +8096,7 @@ işlev önbellek_doluluğu(): i64 {
     gn := bellek_nesli & 255;
     yinele(i := 0; i < enaz(250, bellek_kümesi); i += 1) {
         c := gör(ÖnbellekKümesi, adres_ekle(ortak_bellek, i * boyut(ÖnbellekKümesi)));
-        yinele(j := 0; j < 3; j += 1) {
+        yinele(j := 0; j < 4; j += 1) {
             w1 := u64(atomik_oku(adres_ekle(adres(c.kayıt), j * 16 + 8)));
             bilgi := i64((w1 >> u64(24)) & u64(0xff));
             nesil := i64((w1 >> u64(32)) & u64(0xff));
@@ -8068,21 +8110,23 @@ işlev önbellek_doluluğu(): i64 {
 }
 genel ham_puan: i64 = 0;
 genel wdl_göster: i64 = 0;
+tablo wdl_a_tablo: i64[62] = {
+    31144, 31076, 31003, 30925, 30842, 30755, 30663, 30567, 30468, 30365, 30259, 30150, 30039, 29924,
+    29808, 29690, 29570, 29449, 29327, 29204, 29080, 28956, 28832, 28708, 28585, 28462, 28340, 28219,
+    28100, 27983, 27868, 27755, 27644, 27536, 27432, 27330, 27233, 27139, 27049, 26963, 26883, 26807,
+    26736, 26670, 26611, 26557, 26509, 26468, 26433, 26406, 26385, 26373, 26367, 26370, 26382, 26401,
+    26430, 26467, 26514, 26571, 26637, 26713
+};
+tablo wdl_b_tablo: i64[62] = {
+    5380, 5507, 5626, 5738, 5843, 5941, 6033, 6118, 6198, 6272, 6341, 6406, 6465, 6521, 6573, 6621,
+    6666, 6708, 6747, 6784, 6819, 6853, 6885, 6916, 6947, 6977, 7007, 7038, 7069, 7101, 7134, 7169,
+    7206, 7245, 7287, 7331, 7379, 7430, 7485, 7544, 7608, 7676, 7750, 7829, 7913, 8004, 8101, 8205,
+    8316, 8434, 8560, 8694, 8837, 8987, 9147, 9317, 9495, 9684, 9883, 10093, 10313, 10545
+};
 
-işlev wdl_x(): f64 {
-    m := 0;
-    yinele(t := 1; t <= 5; t += 1) {
-        m += seç(t == 1, 1, seç(t <= 3, 3, seç(t == 4, 5, 9))) * bit_say(i64(kök_konum.bit_tahtası[t] | kök_konum.bit_tahtası[t + 6]));
-    }
-    dön f64(enaz(78, ençok(17, m))) / 58.0;
-}
-
-işlev wdl_a(x: f64): f64 {
-    dön ((84.80522698 * x - 167.94114284) * x + 38.86304769) * x + 312.33856064;
-}
-
-işlev wdl_b(x: f64): f64 {
-    dön ((104.38606214 * x - 227.14725103) * x + 182.25827550) * x + 17.26344240;
+işlev wdl_malzeme(): i64 {
+    m := bit_say(i64(kök_konum.bit_tahtası[1] | kök_konum.bit_tahtası[7])) + 3 * bit_say(i64(kök_konum.bit_tahtası[2] | kök_konum.bit_tahtası[8] | kök_konum.bit_tahtası[3] | kök_konum.bit_tahtası[9])) + 5 * bit_say(i64(kök_konum.bit_tahtası[4] | kök_konum.bit_tahtası[10])) + 9 * bit_say(i64(kök_konum.bit_tahtası[5] | kök_konum.bit_tahtası[11]));
+    dön enaz(61, ençok(0, m - 17));
 }
 
 işlev yuvarla(v: f64): i64 {
@@ -8093,7 +8137,7 @@ işlev gösterilen_cp(puan: i64): i64 {
     eğer ham_puan != 0 || mutlak(puan) >= TB_KAZANÇ - AZAMİ_KAT {
         dön puan;
     }
-    dön yuvarla(100.0 * f64(puan) / wdl_a(wdl_x()));
+    dön yuvarla(10000.0 * f64(puan) / f64(wdl_a_tablo[wdl_malzeme()]));
 }
 
 işlev wdl_yaz(puan: i64) {
@@ -8104,9 +8148,9 @@ işlev wdl_yaz(puan: i64) {
     } yoksa eğer puan <= AZAMİ_KAT - TB_KAZANÇ {
         l = 1000;
     } yoksa {
-        x := wdl_x();
-        a := wdl_a(x);
-        b := wdl_b(x);
+        mi := wdl_malzeme();
+        a := f64(wdl_a_tablo[mi]) / 100.0;
+        b := f64(wdl_b_tablo[mi]) / 100.0;
         w = yuvarla(1000.0 / (1.0 + üstel((a - f64(puan)) / b)));
         l = yuvarla(1000.0 / (1.0 + üstel((a + f64(puan)) / b)));
     }
@@ -8374,12 +8418,16 @@ işlev bağımsız_işçi(veri: adres): i64 {
         }
     }
     yinele(d := 1; d <= derinlik_sınırı; d += 1) {
+        eğer işçi_sayısı > 1 && a.kimlik > 0 && d >= 7 && ((d + a.kimlik) % 4 == 0) && derinlik_sınırı > d {
+            sürdür;
+        }
         eğer atomik_oku(&dur) {
             kır;
         }
         tur_başı := zaman_ns();
         a.derinlik = d;
-        pay := seç(d >= 4 && çoklu_varyant == 1, ay[29], SONSUZ);
+        asp_sal := seç(d >= 6 && a.kimlik == 0, enaz(18, puan_salınım / 5), 0);
+        pay := seç(d >= 4 && çoklu_varyant == 1, ay[29] + asp_sal, SONSUZ);
         a.kesme[1] = 0;
         a.kesme[2] = 0;
         a.beraber_eğim = seç(budama && çoklu_varyant == 1 && d >= 5 && önceki_puan > 100, 6, 0);
@@ -8433,7 +8481,7 @@ işlev bağımsız_işçi(veri: adres): i64 {
                 eğer !yüksek && !tamam {
                     kır;
                 }
-                pay = enaz(SONSUZ, pay * 2);
+                pay = enaz(SONSUZ, pay * 3 / 2 + 2);
                 eğer yüksek {
                     eğer fh_yer > 0 {
                         x := a.sıra[fh_yer];

@@ -6,12 +6,6 @@ The engine is `tony.t`: bitboards, Chess960, PVS, quiescence, transposition tabl
 
 You can find it on Lichess under the name [`TonyEngine`](https://lichess.org/@/TonyEngine)
 
-Here are its current ratings:
-
-[![Lichess bullet](https://lichess-shield.vercel.app/api?username=TonyEngine&format=bullet)](https://lichess.org/@/TonyEngine/perf/bullet)
-[![Lichess blitz](https://lichess-shield.vercel.app/api?username=TonyEngine&format=blitz)](https://lichess.org/@/TonyEngine/perf/blitz)
-[![Lichess rapid](https://lichess-shield.vercel.app/api?username=TonyEngine&format=rapid)](https://lichess.org/@/TonyEngine/perf/rapid)
-
 ## Download
 
 - [Windows x86_64 AVX2](https://github.com/cturan/Tony/releases/download/2.1/tony-2.1-windows-x86_64-avx2.exe)
