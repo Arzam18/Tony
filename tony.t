@@ -1712,7 +1712,7 @@ işlev ağ_parmakizi(p: adres, n: i64): u64 {
     dön h;
 }
 sabit GÖMÜLÜ_AĞ = 1;
-sabit GÖMÜLÜ_BAYT = 175738984;
+sabit GÖMÜLÜ_BAYT = 175727744;
 sabit DURUM_BOYU = 12288;
 tablo gömülü_ağ: u8[GÖMÜLÜ_AĞ * GÖMÜLÜ_BAYT + 64];
 
