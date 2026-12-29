@@ -50,7 +50,7 @@ All release binaries (macOS, Linux, Windows; `neon`, `sse2`, `avx`, `avx2`, `avx
 setoption name EvalFile value netv5.tnns
 ```
 
-Options: `Threads`, `Hash`, `MultiPV`, `Ponder`, `EvalFile`, `SyzygyPath`, `SyzygyProbeDepth`, `Book`, `OwnBook`, `BookDepth`, `UCI_Chess960`, `UCI_ShowWDL`.
+Options: `Threads`, `Hash`, `MultiPV`, `Ponder`, `EvalFile`, `SyzygyPath`, `SyzygyProbeDepth`, `Book`, `OwnBook`, `BookDepth`, `UCI_Chess960`, `UCI_ShowWDL`, `UCI_LimitStrength`, `UCI_Elo` (400–2800).
 
 ## License
 
